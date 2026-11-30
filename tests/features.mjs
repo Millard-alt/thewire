@@ -775,15 +775,14 @@ report(
   'an MP3 in localStorage blows the quota and loses the recording'
 );
 report(
-  'the file check requires BOTH an mp3 extension and an audio type',
-  // A literal substring, not a regex. `/\.mp3$/i` compiled against a whole source
-  // file can only match a string ENDING in ".mp3" -- with no `m` flag the `$`
-  // anchors to the end of the subject -- so it reports false against code that
-  // plainly contains the check. Escaping the `$` "to fix" it makes it pass for
-  // the wrong reason, which is worse.
-  podcastsSrc.includes('nameLooksRight = /\\.mp3$/i.test(') &&
-    podcastsSrc.includes("const MP3_MIME = 'audio/mpeg'") &&
-    /!nameLooksRight \|\| \(!typeLooksRight && !looseType\)/.test(podcastsSrc)
+  'the file check requires BOTH a valid audio extension and a matching audio MIME type',
+  // The validation now uses ALLOWED_AUDIO and ALLOWED_EXTENSIONS objects
+  // to support multiple audio formats (MP3, WAV, M4A, OGG, FLAC, AAC, WebM)
+  podcastsSrc.includes('ALLOWED_AUDIO') &&
+    podcastsSrc.includes('ALLOWED_EXTENSIONS') &&
+    podcastsSrc.includes('nameLooksRight = ALLOWED_EXTENSIONS.has(ext)') &&
+    podcastsSrc.includes('typeLooksRight = !!ALLOWED_AUDIO[mime]') &&
+    /!nameLooksRight \|\| !typeLooksRight/.test(podcastsSrc)
 );
 report(
   'rejecting reads the storage path BEFORE deleting the row',

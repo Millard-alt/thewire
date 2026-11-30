@@ -1901,8 +1901,19 @@ function renderMediaTab() {
               .join('')}
           </select>
           <p class="ink-muted mt-1 text-xs">
-            A photograph is only published once you press Add to gallery and
-            choose a category. Unfiled images never appear on the site.
+            ${
+              // A Writer cannot press "Add to gallery" any more -- that is an
+              // approver decision (migration 047). Telling them to do it would
+              // describe a button they do not have, so the copy changes with the
+              // role. The category still matters: it is where the approver files
+              // the shot once it has been approved.
+              canApproveMedia()
+                ? `A photograph is only published once you press Add to gallery and
+            choose a category. Unfiled images never appear on the site.`
+                : `Your upload waits for approval. The Owner or a Board Manager
+            chooses when it reaches the public Photo Gallery; the category here
+            is where they will file it.`
+            }
           </p>
         </div>
         <div class="flex items-end sm:col-span-4">
@@ -1979,21 +1990,39 @@ function renderMediaTab() {
                   : ''
               }
               <div class="flex items-center gap-2">
-                <button class="btn ${item.inGallery ? 'btn-accent' : 'btn-ghost'} flex-1"
-                  data-action="media-gallery"
-                  data-id="${escapeHtml(item.id)}"
-                  data-next="${item.inGallery ? '0' : '1'}"
-                  aria-pressed="${item.inGallery}"
-                >
-                  <i class="fa-solid ${item.inGallery ? faEyeSlash() : faImages()}" aria-hidden="true"></i>
-                  ${item.inGallery ? 'In gallery' : 'Add to gallery'}
-                </button>
+                ${
+                  /*
+                    THE GALLERY TOGGLE IS AN APPROVER CONTROL.
+
+                    It used to render for every staffer, including a Writer, so
+                    the "In gallery" button was a live way to take a photograph
+                    off the public page. Migration 047 refuses that write in the
+                    database; this keeps the panel honest about it. A Writer
+                    still needs to see whether their upload is published, so the
+                    state is rendered as a badge rather than disappearing.
+                  */
+                  canApproveMedia()
+                    ? `<button class="btn ${item.inGallery ? 'btn-accent' : 'btn-ghost'} flex-1"
+                        data-action="media-gallery"
+                        data-id="${escapeHtml(item.id)}"
+                        data-next="${item.inGallery ? '0' : '1'}"
+                        aria-pressed="${item.inGallery}"
+                      >
+                        <i class="fa-solid ${item.inGallery ? faEyeSlash() : faImages()}" aria-hidden="true"></i>
+                        ${item.inGallery ? 'In gallery' : 'Add to gallery'}
+                      </button>`
+                    : `<span class="badge ${item.inGallery ? 'badge-gold' : 'badge-neutral'} flex-1 justify-center text-[0.625rem]"
+                        title="Only the Owner or a Board Manager can change the public gallery.">
+                        <i class="fa-solid ${item.inGallery ? faImages() : faEyeSlash()}" aria-hidden="true"></i>
+                        ${item.inGallery ? 'In gallery' : 'Not in gallery'}
+                      </span>`
+                }
                 ${
                   // Approve / Reject only for the Owner or a Board Manager, which
                   // is exactly what can_approve() means. A Writer never sees
                   // them. Hiding the button is cosmetic on its own -- the insert
-                  // and update policies in migration 037 are what actually stop
-                  // a Writer self-approving.
+                  // and update policies in migration 037 and the guards in 047
+                  // are what actually stop a Writer self-approving.
                   canApproveMedia()
                     ? `<button class="btn btn-accent" data-action="media-approve"
                          data-id="${escapeHtml(item.id)}"
@@ -2006,10 +2035,18 @@ function renderMediaTab() {
                        </button>`
                     : ''
                 }
-                <button class="btn btn-quiet" data-action="media-delete"
-                  data-id="${escapeHtml(item.id)}" aria-label="Delete image">
-                  <i class="fa-solid fa-trash" aria-hidden="true"></i>
-                </button>
+                ${
+                  // DELETE IS THE OWNER SEAT, not the approver tier. 035 and 037
+                  // both scope media_owner_delete to is_owner(), and migration
+                  // 047 adds a trigger behind it. A Writer who can approve is
+                  // still not an Owner, so this is deliberately isOwner().
+                  isOwner()
+                    ? `<button class="btn btn-quiet" data-action="media-delete"
+                        data-id="${escapeHtml(item.id)}" aria-label="Delete image">
+                        <i class="fa-solid fa-trash" aria-hidden="true"></i>
+                      </button>`
+                    : ''
+                }
               </div>
             </figcaption>
           </figure>`
@@ -2597,12 +2634,32 @@ function articleEditorDialog() {
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
               <label class="field-label" for="article-status">Status</label>
-              <select id="article-status" class="field">
+              ${
+                /*
+                  THE STATUS DROPDOWN IS AN APPROVER CONTROL.
+
+                  It is the only way the form can move a story out of Published,
+                  so leaving it live for a Writer was a second unpublish button
+                  hidden in a dialog. Migration 047 refuses the write in the
+                  database; disabling it here means the panel does not offer a
+                  choice that will be rejected. `saveArticleFromForm` also
+                  refuses to send `status` for a non-approver, so a disabled
+                  control is not the only thing holding the line.
+                */
+                store.canApprove()
+                  ? ''
+                  : 'disabled aria-disabled="true"'
+              }>
                 ${store.ARTICLE_STATUSES.map(
                   (status) =>
                     `<option value="${escapeHtml(status)}">${escapeHtml(status)}</option>`
                 ).join('')}
               </select>
+              ${
+                store.canApprove()
+                  ? ''
+                  : '<p class="ink-muted mt-1 text-xs">Only the Owner or a Board Manager can publish or unpublish a story. Your edits keep the current status.</p>'
+              }
             </div>
             <div>
               <label class="field-label" for="article-date">Publication date</label>
@@ -4647,15 +4704,15 @@ function podcastSubmitPanel() {
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
             <label class="field-label" for="podcast-sub-file">Audio file</label>
-            <input id="podcast-sub-file" class="field" type="file" accept=".mp3,audio/mpeg" />
+            <input id="podcast-sub-file" class="field" type="file" accept="audio/*" />
             <p class="mt-1 text-[0.6875rem] ink-muted">
-              MP3, up to 25 MB. The length is worked out from the file.
+              Audio (MP3, WAV, M4A, OGG, FLAC, AAC), up to 25 MB. The length is worked out from the file.
             </p>
           </div>
           <div>
-            <label class="field-label" for="podcast-sub-audio-url">�or an audio link</label>
+            <label class="field-label" for="podcast-sub-audio-url">or an audio link</label>
             <input id="podcast-sub-audio-url" class="field" type="url"
-              placeholder="https://example.com/episode.mp3" />
+              placeholder="https://example.com/episode.mp3 (or .wav, .m4a, .ogg, .flac, .aac)" />
             <p class="mt-1 text-[0.6875rem] ink-muted">
               Use one or the other. A link is useful when the audio is not on this device.
             </p>
@@ -4666,9 +4723,9 @@ function podcastSubmitPanel() {
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
               <label class="field-label" for="podcast-sub-bg-file">Background music (optional)</label>
-              <input id="podcast-sub-bg-file" class="field" type="file" accept=".mp3,.wav,.m4a,audio/*" />
+              <input id="podcast-sub-bg-file" class="field" type="file" accept="audio/*" />
               <p class="mt-1 text-[0.6875rem] ink-muted">
-                MP3/WAV/M4A. Looped under your voice during playback and the final mix.
+                Audio (MP3, WAV, M4A, OGG, FLAC, AAC). Looped under your voice during playback and the final mix.
               </p>
               <button type="button" id="podcast-sub-bg-clear" class="btn btn-ghost mt-2 text-xs" disabled>
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i> Remove background track
@@ -4823,7 +4880,7 @@ function podcastQueuePanel({ pending, published }) {
         An episode you upload here is <strong>published immediately</strong> — you are
         the Owner, so there is nobody left to approve it. Episodes a
         <strong>writer</strong> files arrive in the queue below and stay off the public
-        page until you approve them. Refusing or deleting purges the MP3 from storage.
+        page until you approve them. Refusing or deleting purges the audio from storage.
       </p>
 
       <section aria-labelledby="podcast-upload-heading">
@@ -5004,7 +5061,7 @@ function podcastLiveRow(episode) {
             <i class="fa-solid fa-trash" aria-hidden="true"></i> Delete
           </button>
           <span class="ink-muted text-[0.7rem]">
-            Deleting also purges the MP3 from storage.
+            Deleting also purges the audio from storage.
           </span>
         </div>
       </form>
@@ -5069,10 +5126,10 @@ function podcastUploadDialog() {
           </div>
 
           <div>
-            <label class="field-label" for="podcast-up-file">MP3 file</label>
-            <input id="podcast-up-file" class="field" type="file" accept=".mp3,audio/mpeg" />
+            <label class="field-label" for="podcast-up-file">Audio file</label>
+            <input id="podcast-up-file" class="field" type="file" accept="audio/*" />
             <p class="mt-1 text-[0.6875rem] ink-muted" data-podcast-up-note>
-              MP3 only, up to 25 MB. The length is worked out from the file.
+              Audio (MP3, WAV, M4A, OGG, FLAC, AAC), up to 25 MB. The length is worked out from the file.
             </p>
           </div>
 
@@ -5080,7 +5137,7 @@ function podcastUploadDialog() {
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
               <label class="field-label" for="podcast-up-bg-file">Background music (optional)</label>
-              <input id="podcast-up-bg-file" class="field" type="file" accept=".mp3,.wav,.m4a,audio/*" />
+              <input id="podcast-up-bg-file" class="field" type="file" accept="audio/*" />
               <button type="button" id="podcast-up-bg-clear" class="btn btn-ghost mt-2 text-xs" disabled>
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i> Remove background track
               </button>
@@ -5149,7 +5206,7 @@ async function openPodcastUpload() {
   const note = byId('podcast-upload')?.querySelector('[data-podcast-up-note]');
   if (note) {
     note.classList.remove('text-rose-600');
-    note.textContent = 'MP3 only, up to 25 MB. The length is worked out from the file.';
+    note.textContent = 'Audio (MP3, WAV, M4A, OGG, FLAC, AAC), up to 25 MB. The length is worked out from the file.';
   }
   openDialog('podcast-upload', { initialFocus: '#podcast-up-title' });
 }
@@ -5281,7 +5338,7 @@ async function getMixedPodcastFile(mixer) {
   if (!mixer || !mixer.hasVoice() || !mixer.hasBackground()) return null;
   try {
     const blob = await mixer.renderMixed();
-    const name = (mixer.state.voiceFile?.name || 'episode.mp3').replace(/\.[^.]+$/, '') + '-mixed.wav';
+    const name = (mixer.state.voiceFile?.name || 'episode').replace(/\.[^.]+$/, '') + '-mixed.wav';
     return new File([blob], name, { type: 'audio/wav' });
   } catch (e) {
     return null;
@@ -5299,7 +5356,7 @@ async function submitPodcastFromWriterForm(form) {
   const audioUrl = byId('podcast-sub-audio-url')?.value.trim() || '';
 
   if (!file && !audioUrl) {
-    showToast('Choose an MP3 or paste a link to the audio.', { type: 'error' });
+    showToast('Choose an audio file or paste a link to the audio.', { type: 'error' });
     return;
   }
 
@@ -5523,7 +5580,7 @@ async function getMixedPodcastFileOwner() {
   if (!podcastMixerOwner || !podcastMixerOwner.hasVoice() || !podcastMixerOwner.hasBackground()) return null;
   try {
     const blob = await podcastMixerOwner.renderMixed();
-    const name = (podcastMixerOwner.state.voiceFile?.name || 'episode.mp3').replace(/\.[^.]+$/, '') + '-mixed.wav';
+    const name = (podcastMixerOwner.state.voiceFile?.name || 'episode').replace(/\.[^.]+$/, '') + '-mixed.wav';
     return new File([blob], name, { type: 'audio/wav' });
   } catch (e) {
     return null;
@@ -5539,7 +5596,7 @@ async function savePodcastUploadFromForm() {
     return;
   }
   if (!file) {
-    showToast('Choose an MP3 to upload.', { type: 'error' });
+    showToast('Choose an audio file to upload.', { type: 'error' });
     return;
   }
 
@@ -5597,7 +5654,7 @@ async function savePodcastEditFromForm(form) {
 }
 
 /**
- * Read an MP3's duration with the browser's own decoder.
+ * Read an audio file's duration with the browser's own decoder.
  *
  * No library, and no frame parsing: an off-DOM <audio> pointed at an object URL
  * reports `duration` from `loadedmetadata`. The object is revoked in a `finally`,
@@ -5686,10 +5743,10 @@ function podcastEditorDialog() {
           </div>
 
           <div>
-            <label class="field-label" for="podcast-file">MP3 file</label>
-            <input id="podcast-file" class="field" type="file" accept=".mp3,audio/mpeg" />
+            <label class="field-label" for="podcast-file">Audio file</label>
+            <input id="podcast-file" class="field" type="file" accept="audio/*" />
             <p class="mt-1 text-[0.6875rem] ink-muted" data-podcast-duration>
-              MP3 only, up to 25 MB. The length is worked out from the file.
+              Audio (MP3, WAV, M4A, OGG, FLAC, AAC), up to 25 MB. The length is worked out from the file.
             </p>
           </div>
 
@@ -5719,7 +5776,7 @@ function openPodcastEditor() {
   if (file) file.value = '';
   const note = byId('podcast-editor')?.querySelector('[data-podcast-duration]');
   if (note) {
-    note.textContent = 'MP3 only, up to 25 MB. The length is worked out from the file.';
+    note.textContent = 'Audio (MP3, WAV, M4A, OGG, FLAC, AAC), up to 25 MB. The length is worked out from the file.';
   }
   openDialog('podcast-editor', { initialFocus: '#podcast-title' });
 }
@@ -5968,7 +6025,7 @@ function bindFilePickers() {
     THE WRITER PODCAST PAIR IS AUDIO, NOT IMAGE, so it does not go through
     bindImagePicker: that helper UPLOADS the chosen file to storage and writes the
     resulting URL into the text box, which is right for a poster image and wrong
-    for an MP3 -- the episode's audio is uploaded at submit time, not at pick time,
+    for an audio file -- the episode's audio is uploaded at submit time, not at pick time,
     and an image upload pipeline would reject the file.
 
     What the pair actually needs is mutual exclusion. Picking a file and keeping
@@ -7064,7 +7121,7 @@ function handleChange(event) {
 
     const file = target.files?.[0];
     if (!file) {
-      note.textContent = 'MP3 only, up to 25 MB. The length is worked out from the file.';
+      note.textContent = 'Audio (MP3, WAV, M4A, OGG, FLAC, AAC), up to 25 MB. The length is worked out from the file.';
       note.classList.remove('text-rose-600');
       return;
     }
@@ -8680,7 +8737,7 @@ function handleClick(event) {
         APPROVE IS THE TIER; DELETE IS THE OWNER SEAT.
 
         Refusing a PENDING episode and deleting a PUBLISHED one are the same act on
-        different rows -- both delete the row and purge the MP3 -- and migration 030
+        different rows -- both delete the row and purge the audio -- and migration 030
         made a Board Manager an approver, so refusing one is theirs to do. Deleting
         something readers can currently hear is not: `podcasts_delete` in Storage and
         `podcasts_owner_all` both require `is_owner()`, and migration 033 leaves them
@@ -8710,8 +8767,8 @@ function handleClick(event) {
       if (
         !window.confirm(
           action === 'podcast-reject'
-            ? `Refuse "${name}"?\n\nThe record is deleted and the MP3 is purged from storage. This cannot be undone.`
-            : `Delete "${name}"?\n\nReaders lose it immediately, and the MP3 is purged from storage. This cannot be undone.`
+            ? `Refuse "${name}"?\n\nThe record is deleted and the audio is purged from storage. This cannot be undone.`
+            : `Delete "${name}"?\n\nReaders lose it immediately, and the audio is purged from storage. This cannot be undone.`
         )
       ) {
         break;

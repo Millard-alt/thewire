@@ -1,4 +1,4 @@
-﻿import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 const F = 'src/lib/podcasts.js';
 const src = readFileSync(F, 'utf8');
 const nl = src.includes('\r\n') ? '\r\n' : '\n';

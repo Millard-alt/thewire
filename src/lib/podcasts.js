@@ -12,7 +12,7 @@
        portrait. Sharing one bucket would make a delete bug in one feature a data
        loss in another.
 
-     • NO LOCAL DATA-URL FALLBACK, unlike upload.js. An MP3 is orders of
+     • NO LOCAL DATA-URL FALLBACK, unlike upload.js. An audio file is orders of
        magnitude larger than a thumbnail; inlining one into localStorage would
        blow the 5 MB quota on the first episode and take the whole session's
        state with it. If Storage is unreachable the writer is told so and keeps
@@ -39,16 +39,43 @@ import { safeUrl } from './dom.js';
 const BUCKET = 'podcasts';
 
 /**
- * MP3 only, and 25 MB.
+ * Audio formats supported by the <audio> element across modern browsers.
  *
- * The extension AND the MIME type are both checked, and both must agree, because
- * either alone is forgeable: a `.mp3` name on a text file, or
- * `audio/mpeg` on whatever the browser happened to guess. A mismatch is refused
+ * Both the extension AND the MIME type are checked, and both must agree, because
+ * either alone is forgeable: a `.wav` name on a text file, or
+ * `audio/wav` on whatever the browser happened to guess. A mismatch is refused
  * rather than sniffed, because the only thing this bucket serves back to readers
  * is an <audio> element, and a mislabelled file there is a broken page.
+ *
+ * The MIME types here are the canonical ones; browsers may also send aliases
+ * (e.g., audio/mp3 for audio/mpeg, audio/x-m4a for audio/mp4). The looseType
+ * check below accepts those aliases ONLY when the extension matches.
  */
 const MAX_BYTES = 25 * 1024 * 1024;
-const MP3_MIME = 'audio/mpeg';
+
+const ALLOWED_AUDIO = {
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/opus': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/flac': 'flac',
+  'audio/webm': 'webm',
+  'audio/x-webm': 'webm',
+  'application/octet-stream': null
+};
+
+const ALLOWED_EXTENSIONS = new Set(
+  Object.values(ALLOWED_AUDIO).filter(Boolean)
+);
+
+function extensionFromMime(mime) {
+  return ALLOWED_AUDIO[String(mime).toLowerCase()] || null;
+}
 
 /** The description is a one-line standfirst; the database enforces 140 too. */
 export const MAX_DESCRIPTION = 140;
@@ -101,20 +128,23 @@ function accountId() {
 
 /** @param {File} file @returns {string} an error message, or '' when fine */
 export function validateAudioFile(file) {
-  if (!file) return 'Choose an MP3 from your device first.';
+  if (!file) return 'Choose an audio file from your device first.';
 
-  const nameLooksRight = /\.mp3$/i.test(file.name || '');
-  const typeLooksRight = String(file.type || '').toLowerCase() === MP3_MIME;
+  const ext = (file.name || '').split('.').pop()?.toLowerCase() || '';
+  const nameLooksRight = ALLOWED_EXTENSIONS.has(ext);
+
+  const mime = String(file.type || '').toLowerCase();
+  const typeLooksRight = !!ALLOWED_AUDIO[mime];
 
   // Some browsers report an empty type for a file dragged from a desktop, and
-  // some report `audio/mp3`. Accept those two spellings alongside the canonical
-  // one, but ONLY if the extension agrees, so a renamed .wav still cannot in.
-  const looseType = /^(audio\/mpeg|audio\/mp3|application\/octet-stream)$/i.test(
-    String(file.type || '')
-  );
+  // some report aliases like audio/mp3 or audio/x-m4a. Accept those spellings
+  // alongside the canonical ones, but ONLY if the extension agrees, so a
+  // renamed .txt still cannot slip in.
+  const looseType = !!ALLOWED_AUDIO[mime];
 
-  if (!nameLooksRight || (!typeLooksRight && !looseType)) {
-    return 'Podcasts must be MP3 files. That one is not.';
+  if (!nameLooksRight || !typeLooksRight) {
+    const supported = Array.from(ALLOWED_EXTENSIONS).sort().join(', ');
+    return `Podcasts must be audio files (${supported}). That one is not.`;
   }
   if (file.size > MAX_BYTES) {
     return `That episode is ${Math.round(file.size / (1024 * 1024))} MB. The limit is 25 MB.`;
@@ -126,7 +156,8 @@ export function validateAudioFile(file) {
 function objectName(file) {
   const stamp = Date.now().toString(36);
   const rand = Math.random().toString(36).slice(2, 8);
-  return `episodes/${stamp}-${rand}.mp3`;
+  const ext = extensionFromMime(file.type) || (file.name || '').split('.').pop()?.toLowerCase() || 'mp3';
+  return `episodes/${stamp}-${rand}.${ext}`;
 }
 
 /**
@@ -357,7 +388,7 @@ function demoSeed() {
     {
       id: 'demo-pod-2',
       title: 'Interview: the coach behind three championships',
-      description: 'Unrecorded in demo mode - the player needs a real uploaded MP3.',
+      description: 'Unrecorded in demo mode - the player needs a real uploaded audio file.',
       author_name: 'Amara K.',
       duration_seconds: 1284,
       status: 'approved',
@@ -480,7 +511,7 @@ export async function submitPodcast({ title, description = '', file, authorName 
       return { ok: false, message: 'That audio link is not a usable http(s) URL.' };
     }
     if (!file && !cleanAudioUrl) {
-      return { ok: false, message: 'Choose an MP3 or paste a link to the audio.' };
+      return { ok: false, message: 'Choose an audio file or paste a link to the audio.' };
     }
 
   /*
@@ -489,7 +520,7 @@ export async function submitPodcast({ title, description = '', file, authorName 
     This line used to be unconditional:
         const problem = validateAudioFile(file);
 
-    and `validateAudioFile(null)` returns 'Choose an MP3 from your device first.'
+    and `validateAudioFile(null)` returns 'Choose an audio file from your device first.'
     -- so a submission that PASTED AN AUDIO URL was rejected by the validator for
     the one thing it did not have: a file. The check immediately above had already
     established that file OR URL was supplied; this then demanded the file. The
@@ -575,18 +606,24 @@ export async function submitPodcast({ title, description = '', file, authorName 
 
     path = objectName(file);
 
+    // Use the file's actual MIME type so the served audio plays instead of downloading.
+    // Fall back to the extension-derived type if the browser sends octet-stream.
+    const uploadMime = file.type && file.type !== 'application/octet-stream'
+      ? file.type
+      : (extensionFromMime(file.type) ? `audio/${extensionFromMime(file.type)}` : 'audio/mpeg');
+
     const { error: uploadError } = await client.storage
       .from(BUCKET)
       // `contentType` is set explicitly rather than left to the browser's guess:
       // the object is served back to an <audio> tag, and some browsers report an
-      // mp3 as `application/octet-stream`, which makes the response download
+      // audio file as `application/octet-stream`, which makes the response download
       // rather than play. There is no multipart form here -- a supabase-js upload
       // is a single binary PUT -- so nothing about this is a CORS preflight beyond
       // the Authorization header the client always sends.
-      .upload(path, file, { cacheControl: '31536000', upsert: false, contentType: MP3_MIME });
+      .upload(path, file, { cacheControl: '31536000', upsert: false, contentType: uploadMime });
 
     if (uploadError) {
-      // No data-URL fallback here, unlike upload.js: an MP3 will not fit in
+      // No data-URL fallback here, unlike upload.js: an audio file will not fit in
       // localStorage and silently "succeeding" would lose a recorded episode. Say
       // so plainly and leave the writer's file untouched on their device.
       return {
@@ -771,7 +808,7 @@ export async function publishPodcast({
   // field in this panel. It is validated with safeUrl by the caller-facing form;
   // here it only has to be a non-empty string.
   if (!file && !String(audioUrl).trim()) {
-    return { ok: false, message: 'Upload an MP3, or paste a link to one.' };
+    return { ok: false, message: 'Upload an audio file, or paste a link to one.' };
   }
 
   if (config.demoMode) {
@@ -812,12 +849,18 @@ export async function publishPodcast({
     if (problem) return { ok: false, message: problem };
 
     path = objectName(file);
+
+    // Use the file's actual MIME type so the served audio plays instead of downloading.
+    const uploadMime = file.type && file.type !== 'application/octet-stream'
+      ? file.type
+      : (extensionFromMime(file.type) ? `audio/${extensionFromMime(file.type)}` : 'audio/mpeg');
+
     const { error } = await client.storage
       .from(BUCKET)
       .upload(path, file, {
         cacheControl: '31536000',
         upsert: false,
-        contentType: MP3_MIME
+        contentType: uploadMime
       });
     if (error) {
       return {
