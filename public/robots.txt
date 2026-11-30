@@ -1,8 +1,25 @@
 User-agent: *
 Allow: /
-Disallow: /admin
 
-# Absolute URL rather than the relative /sitemap.xml. Google accepts both, but an
-# absolute URL is unambiguous about which host is authoritative, and this file
-# already disambiguates the crawl side below.
+# Disallow private/auth/admin areas from indexing
+Disallow: /admin
+Disallow: /login
+Disallow: /signup
+Disallow: /account
+Disallow: /owner-workspace
+Disallow: /settings
+Disallow: /api/
+
+# Allow all assets needed for rendering
+Allow: /assets/
+Allow: /vendor/
+Allow: /icons/
+Allow: /logo.png
+Allow: /og-image.png
+Allow: /favicon-32.png
+Allow: /manifest.webmanifest
+Allow: /theme-boot.js
+Allow: /sw.js
+
+# Absolute URL for the sitemap
 Sitemap: https://thepulse.us.ci/sitemap.xml

@@ -57,7 +57,7 @@
       name="description"
       content="The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts from the Melvin Jones Press Club."
     />
-    <title>The Pulse | Melvin Jones Press Club</title>
+    <title>The Pulse | Melvin Jones Press Club, Nakuru</title>
 
     <!--
       Open Graph + Twitter Card. Social platforms do not execute JavaScript, so
@@ -71,7 +71,7 @@
     <meta property="og:site_name" content="The Pulse" />
     <meta
       property="og:title"
-      content="The Pulse | Melvin Jones Press Club"
+      content="The Pulse | Melvin Jones Press Club, Nakuru"
     />
     <meta
       property="og:description"
@@ -91,7 +91,7 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="The Pulse | Melvin Jones Press Club"
+      content="The Pulse | Melvin Jones Press Club, Nakuru"
     />
     <meta
       name="twitter:description"
@@ -116,12 +116,25 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "Organization",
+        "@type": "NewsMediaOrganization",
         "name": "The Pulse",
         "alternateName": "The Pulse Melvin Jones Press Club",
         "url": "https://thepulse.us.ci/",
         "logo": "https://thepulse.us.ci/og-image.png",
-        "description": "The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya."
+        "description": "The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.",
+        "parentOrganization": {
+          "@type": "EducationalOrganization",
+          "name": "Melvin Jones Lions Academy",
+          "location": {
+            "@type": "Place",
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Nakuru",
+              "addressCountry": "KE"
+            }
+          }
+        },
+        "publishingPrinciples": "https://thepulse.us.ci/about#editorial-standards"
       }
     </script>
 
@@ -298,7 +311,7 @@
            <p
              class="mt-1 text-center font-mono text-[0.625rem] tracking-[0.18em] ink-muted uppercase"
            >
-             Nakuru, Kenya &#8226; <span id="masthead-date">Wednesday, 25 September 2026</span>
+             Nakuru, Kenya &#8226; <span id="masthead-date"></span>
            </p>
            <div class="text-center mt-3">
              <div class="edition-stamp">Christmas Edition</div>
@@ -369,22 +382,22 @@
             id="primary-links"
             class="nav-bar__links"
           >
-            <li><a class="nav-link" href="#latest">Latest</a></li>
-            <li><a class="nav-link" href="#assignments">Assignments</a></li>
+            <li><a class="nav-link" href="/">Latest</a></li>
+            <li><a class="nav-link" href="/assignments">Assignments</a></li>
             <li data-nav-overflow>
-              <button class="nav-link" type="button" data-nav="videos">Videos</button>
+              <a class="nav-link" href="/videos">Videos</a>
             </li>
             <li data-nav-overflow>
-              <button class="nav-link" type="button" data-nav="podcasts">Podcasts</button>
+              <a class="nav-link" href="/podcasts">Podcasts</a>
             </li>
             <li data-nav-overflow>
-              <button class="nav-link" type="button" data-nav="gallery">Photo Gallery</button>
+              <a class="nav-link" href="/gallery">Photo Gallery</a>
             </li>
             <li data-nav-overflow>
-              <button class="nav-link" type="button" data-nav="credits">Credits</button>
+              <a class="nav-link" href="/credits">Credits</a>
             </li>
             <li data-nav-overflow>
-              <button class="nav-link" type="button" data-nav="about">About Us</button>
+              <a class="nav-link" href="/about">About Us</a>
             </li>
           </ul>
 
@@ -472,8 +485,8 @@
         </div>
         <ul class="nav-drawer__list" data-nav-drawer-list></ul>
         <div class="nav-drawer__foot">
-          <a class="nav-drawer__link" href="#latest">Latest Coverage</a>
-          <a class="nav-drawer__link" href="#assignments">Assignment Board</a>
+          <a class="nav-drawer__link" href="/">Latest Coverage</a>
+          <a class="nav-drawer__link" href="/assignments">Assignment Board</a>
         </div>
       </dialog>
 
@@ -597,6 +610,33 @@
         tabindex="-1"
       ></section>
 
+      <!-- Contact page -->
+      <section
+        id="contact-view"
+        data-reader-view
+        class="hidden"
+        aria-label="Contact"
+        tabindex="-1"
+      ></section>
+
+      <!-- Privacy Policy page -->
+      <section
+        id="privacy-view"
+        data-reader-view
+        class="hidden"
+        aria-label="Privacy Policy"
+        tabindex="-1"
+      ></section>
+
+      <!-- Editorial Policy page -->
+      <section
+        id="editorial-policy-view"
+        data-reader-view
+        class="hidden"
+        aria-label="Editorial Policy"
+        tabindex="-1"
+      ></section>
+
       <!-- Newsroom Panel (injected only for privileged sessions) -->
       <section
         id="admin-view"
@@ -622,42 +662,27 @@
               verified, attributed and independently auditable.
             </p>
           </div>
-          <div>
+<div>
             <h3 class="text-xs font-bold tracking-[0.16em] uppercase">Sections</h3>
             <ul class="mt-3 space-y-2 text-sm ink-muted">
-              <li><a class="nav-link" href="#latest">Latest Coverage</a></li>
-              <li><a class="nav-link" href="#weekly">Weekly Features</a></li>
+              <li><a class="nav-link" href="/">Latest Coverage</a></li>
               <li>
-                <!--
-                A button, not `href="#gallery"`. The gallery door that anchor
-                scrolled to was removed from the front page, so the anchor now
-                points at nothing and does nothing at all. data-nav routes to the
-                gallery page properly.
-                -->
-                <button class="nav-link" type="button" data-nav="gallery">
-                  Photo Gallery
-                </button>
+                <a class="nav-link" href="/gallery">Photo Gallery</a>
               </li>
               <li>
-                <button class="nav-link" type="button" data-nav="videos">
-                  Media &amp; Videos
-                </button>
+                <a class="nav-link" href="/videos">Media & Videos</a>
               </li>
               <li>
-                <button class="nav-link" type="button" data-nav="podcasts">
-                  Podcasts
-                </button>
+                <a class="nav-link" href="/podcasts">Podcasts</a>
               </li>
               <li>
-                <button class="nav-link" type="button" data-nav="credits">
-                  Credits
-                </button>
+                <a class="nav-link" href="/credits">Credits</a>
               </li>
               <li>
-                <button class="nav-link" type="button" data-nav="about">About Us</button>
+                <a class="nav-link" href="/about">About Us</a>
               </li>
               <li>
-                <a class="nav-link" href="#assignments">Assignment Board</a>
+                <a class="nav-link" href="/assignments">Assignment Board</a>
               </li>
             </ul>
           </div>
@@ -671,9 +696,19 @@
               <li>Owner workspace fully audited</li>
             </ul>
           </div>
+          <div>
+            <h3 class="text-xs font-bold tracking-[0.16em] uppercase">
+              Policies
+            </h3>
+            <ul class="mt-3 space-y-2 text-sm ink-muted">
+              <li><a class="nav-link" href="/contact">Contact</a></li>
+              <li><a class="nav-link" href="/privacy">Privacy Policy</a></li>
+              <li><a class="nav-link" href="/editorial-policy">Editorial Policy</a></li>
+            </ul>
+          </div>
         </div>
         <p class="rule-soft mt-8 border-t pt-6 text-center text-xs ink-muted">
-          &#169; <span id="footer-year">2026</span> The Pulse &#8212; the Melvin
+          &#169; <span id="footer-year"></span> The Pulse &#8212; the Melvin
           Jones Press Club, Melvin Jones Lions Academy (MJLA), Nakuru, Kenya.
           All rights reserved.
         </p>

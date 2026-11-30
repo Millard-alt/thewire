@@ -3617,9 +3617,153 @@ class because the ratio is the whole point.
     padding: 1.5rem;
   }
 }
+
+/* --- About page expanded sections ------------------------------------------- */
+/* School info, Editorial Standards, Contact */
+
+.about-school,
+.about-standards,
+.about-contact {
+  margin-top: 3rem;
+}
+
+.about-school__grid,
+.about-standards__grid,
+.about-contact__grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+@media (width >= 48rem) {
+  .about-school__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .about-standards__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .about-contact__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.about-school__card,
+.about-standards__card,
+.about-contact__info,
+.about-contact__social {
+  background: var(--surface-card, #18181b);
+  border: 1px solid var(--surface-card-edge, #27272a);
+  border-radius: 10px;
+  padding: 1.5rem;
+}
+
+.about-school__sub,
+.about-standards__sub,
+.about-contact__sub {
+  font-family: var(--font-headline, Georgia, serif);
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.375rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f4f4f5;
+  margin-bottom: 0.75rem;
+}
+
+.about-school__body,
+.about-standards__body,
+.about-contact__body {
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--text-muted, #a1a1aa);
+}
+
+.about-school__body p,
+.about-standards__body p,
+.about-contact__body p {
+  margin-bottom: 0.75rem;
+}
+
+.about-school__body p:last-child,
+.about-standards__body p:last-child,
+.about-contact__body p:last-child {
+  margin-bottom: 0;
+}
+
+.about-standards__card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+@media (width >= 48rem) {
+  .about-standards__card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  }
+}
+
+.about-contact__details {
+  margin-top: 1rem;
+}
+
+.about-contact__details dt {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-muted, #a1a1aa);
+  margin-top: 1rem;
+}
+
+.about-contact__details dt:first-child {
+  margin-top: 0;
+}
+
+.about-contact__details dd {
+  margin-top: 0.25rem;
+  margin-bottom: 0;
+  font-size: 0.9375rem;
+  color: #f4f4f5;
+}
+
+.about-contact__link {
+  color: var(--accent, #ef4444);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.about-contact__link:hover {
+  color: #f87171;
+  text-decoration: underline;
+}
+
+.about-contact__links {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.about-contact__links a {
+  color: var(--text, #f4f4f5);
+  text-decoration: none;
+  transition: color 0.15s ease;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--surface-card-edge, #27272a);
+}
+
+.about-contact__links a:hover {
+  color: var(--accent, #ef4444);
+}
+
+.about-contact__links li:last-child a {
+  border-bottom: none;
+}
+
 /* =====================================================================
-   EDITION LAYER (Stage B+) � per-edition component rules
-   ===================================================================== */
+   EDITION LAYER (Stage B+) — per-edition component rules
+===================================================================== */
 [data-theme] .util-strip { background: var(--mast-bg); color: var(--mast-muted); border-color: var(--mast-line); }
 [data-theme] .util-strip .ink-muted { color: var(--mast-muted); }
 [data-theme] .masthead-bar { position: relative; background: var(--mast-bg); color: var(--mast-ink); border-color: var(--mast-line); }

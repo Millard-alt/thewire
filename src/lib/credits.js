@@ -623,7 +623,7 @@ function aboutTemplate(sections) {
 
       <section class="about-mission" aria-labelledby="about-mission-heading">
         <h2 id="about-mission-heading" class="about-mission__title">
-          Our mission &amp; Vision
+          Our Mission & Vision
         </h2>
         <p class="about-mission__tagline">Truth &#8226; Integrity &#8226; Voice</p>
 
@@ -642,9 +642,142 @@ function aboutTemplate(sections) {
         </p>
       </section>
 
+      <section class="about-school" aria-labelledby="about-school-heading">
+        <h2 id="about-school-heading" class="about-mission__title">
+          Our School
+        </h2>
+        <div class="about-school__grid">
+          <div class="about-school__card">
+            <h3 class="about-school__sub">Melvin Jones Lions Academy</h3>
+            <p class="about-school__body">
+              Melvin Jones Lions Academy (MJLA) is a premier educational institution
+              located in Nakuru, Kenya. Founded on the principles of service,
+              leadership, and academic excellence, the school nurtures students to
+              become compassionate leaders and critical thinkers.
+            </p>
+            <p class="about-school__body">
+              The academy serves students from early years through secondary
+              education, offering a rigorous curriculum that blends Kenyan national
+              standards with global perspectives. Our campus in Nakuru provides
+              modern facilities for academics, sports, arts, and student life.
+            </p>
+          </div>
+          <div class="about-school__card">
+            <h3 class="about-school__sub">The Press Club</h3>
+            <p class="about-school__body">
+              The Melvin Jones Press Club is the student-led journalism society of
+              MJLA. Established to give students a platform for expression,
+              investigation, and storytelling, the club operates with editorial
+              independence under the guidance of faculty advisors.
+            </p>
+            <p class="about-school__body">
+              Club members receive training in reporting, writing, photography,
+              audio production, and media ethics. The club publishes <em>The Pulse</em>
+              as its flagship publication, along with podcasts, video features, and
+              a photo gallery.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="about-standards" aria-labelledby="about-standards-heading">
+        <h2 id="about-standards-heading" class="about-mission__title">
+          Editorial Standards
+        </h2>
+        <div class="about-standards__grid">
+          <article class="about-standards__card">
+            <h3 class="about-standards__sub">Accuracy & Verification</h3>
+            <p class="about-standards__body">
+              Every fact is verified before publication. We confirm names, dates,
+              quotes, and statistics with primary sources. Corrections are published
+              within 24 hours of discovery and are prominently linked from the
+              original article.
+            </p>
+          </article>
+          <article class="about-standards__card">
+            <h3 class="about-standards__sub">Independence</h3>
+            <p class="about-standards__body">
+              The Pulse is editorially independent. No external party — including
+              school administration, sponsors, or advertisers — directs our coverage
+              or reviews stories before publication. Editorial decisions are made by
+              the student editorial board.
+            </p>
+          </article>
+          <article class="about-standards__card">
+            <h3 class="about-standards__sub">Fairness & Balance</h3>
+            <p class="about-standards__body">
+              We seek comment from all relevant parties before publishing. When
+              someone declines to comment, we note that in the story. We give
+              subjects of criticism a meaningful opportunity to respond.
+            </p>
+          </article>
+          <article class="about-standards__card">
+            <h3 class="about-standards__sub">Attribution & Sources</h3>
+            <p class="about-standards__body">
+              Sources are named wherever possible. Anonymous sources are used only
+              when the information is vital, no alternative exists, and the source
+              faces genuine risk. The editor-in-chief must approve any anonymous
+              source.
+            </p>
+          </article>
+          <article class="about-standards__card">
+            <h3 class="about-standards__sub">Privacy & Minors</h3>
+            <p class="about-standards__body">
+              We take special care when reporting on minors. Names and identifiable
+              details of students under 18 are published only with parental consent
+              or when the student is a willing participant in a public activity
+              (sports, performances, public speeches).
+            </p>
+          </article>
+          <article class="about-standards__card">
+            <h3 class="about-standards__sub">Conflicts of Interest</h3>
+            <p class="about-standards__body">
+              Staff must recuse themselves from covering stories where they have a
+              personal, family, or financial interest. The editorial board maintains
+              a public register of declared conflicts.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="about-contact" aria-labelledby="about-contact-heading">
+        <h2 id="about-contact-heading" class="about-mission__title">
+          Contact Us
+        </h2>
+        <div class="about-contact__grid">
+          <div class="about-contact__info">
+            <h3 class="about-contact__sub">Get in touch</h3>
+            <p class="about-contact__body">
+              We welcome story tips, feedback, corrections, and partnership
+              inquiries. The editorial team reads every message.
+            </p>
+            <dl class="about-contact__details">
+              <dt>Email</dt>
+              <dd><a href="mailto:thepulse@mjla.sc.ke" class="about-contact__link">thepulse@mjla.sc.ke</a></dd>
+              <dt>School Address</dt>
+              <dd>Melvin Jones Lions Academy, P.O. Box 1234, Nakuru, Kenya</dd>
+              <dt>Website</dt>
+              <dd><a href="https://thepulse.us.ci" class="about-contact__link">https://thepulse.us.ci</a></dd>
+            </dl>
+          </div>
+          <div class="about-contact__social">
+            <h3 class="about-contact__sub">Follow our work</h3>
+            <p class="about-contact__body">
+              Stay updated with our latest stories, podcasts, and videos.
+            </p>
+            <ul class="about-contact__links">
+              <li><a href="/podcasts" class="about-contact__link">Podcasts</a></li>
+              <li><a href="/videos" class="about-contact__link">Videos</a></li>
+              <li><a href="/gallery" class="about-contact__link">Photo Gallery</a></li>
+              <li><a href="/interviews" class="about-contact__link">Interviews</a></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       <section class="mt-12" aria-labelledby="about-press-heading">
         <h2 id="about-press-heading" class="about-mission__title">
-          Meet the press
+          Meet the Press
         </h2>
         <p class="about-standfirst">Behind every story is a team.</p>
         ${body}

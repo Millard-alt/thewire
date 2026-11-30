@@ -113,7 +113,7 @@ report(
 );
 report(
   'the document title and description name the organisation',
-  /<title>The Pulse \| Melvin Jones Press Club<\/title>/.test(indexHtml) &&
+  /<title>The Pulse \| Melvin Jones Press Club, Nakuru<\/title>/.test(indexHtml) &&
     /name="description"[\s\S]{0,120}content="[^"]*Melvin Jones Press Club/.test(indexHtml),
   'these were changed for SEO and are asserted by name here so a later rebrand cannot quietly swap them back without this failing. The description must still name the organisation, not just the site.'
 );
@@ -309,7 +309,7 @@ report(
 );
 report(
   'the mission heading and tagline read as specified',
-  /Our mission &amp; Vision/.test(creditsSrc) && /Truth &#8226; Integrity &#8226; Voice/.test(creditsSrc)
+  /Our Mission & Vision/.test(creditsSrc) && /Truth &#8226; Integrity &#8226; Voice/.test(creditsSrc)
 );
 report(
   'both mission paragraphs are present verbatim',
@@ -318,7 +318,7 @@ report(
 );
 report(
   'the team section is headed as specified',
-  /Meet the press/.test(creditsSrc) && /Behind every story is a team\./.test(creditsSrc)
+  /Meet the Press/.test(creditsSrc) && /Behind every story is a team\./.test(creditsSrc)
 );
 report(
   'the two rosters are exactly the two named categories',
@@ -346,7 +346,7 @@ report(
 report(
   'the About page has its own reader view and a door into it',
   /id="about-view"[\s\S]{0,80}data-reader-view/.test(indexHtml) &&
-    /data-nav="about"/.test(indexHtml),
+    /href="\/about"/.test(indexHtml),
   'the view is selected by the data-reader-view attribute, so the attribute is what matters'
 );
 report(
@@ -2286,14 +2286,20 @@ report(
     /'\/credits': 'credits'/.test(appSrc) &&
     /'\/podcasts': 'podcasts'/.test(appSrc) &&
     /'\/interviews': 'interviews'/.test(appSrc) &&
+    /'\/gallery': 'gallery'/.test(appSrc) &&
+    /'\/videos': 'videos'/.test(appSrc) &&
+    /'\/videos-feed': 'videos-feed'/.test(appSrc) &&
+    /'\/contact': 'contact'/.test(appSrc) &&
+    /'\/privacy': 'privacy'/.test(appSrc) &&
+    /'\/editorial-policy': 'editorial-policy'/.test(appSrc) &&
     /\[ASSIGNMENTS_PATH\]: 'publication'/.test(appSrc) &&
-    (sitemap.match(/<loc>https:\/\/thepulse\.us\.ci\/(about|credits|podcasts|interviews|assignments)<\/loc>/g) ||
-      []).length === 5,
+    (sitemap.match(/<loc>https:\/\/thepulse\.us\.ci\/(about|credits|podcasts|interviews|assignments|gallery|videos|videos-feed|contact|privacy|editorial-policy)<\/loc>/g) ||
+      []).length === 11,
   'the routes, the PATH_ROUTES map in app.js and the sitemap are one fact in three files'
 );
 report(
   'and every one of them has a rewrite, so a refresh does not 404',
-  ['/about', '/credits', '/gallery', '/interviews', '/podcasts', '/assignments'].every((p) =>
+  ['/about', '/credits', '/gallery', '/interviews', '/podcasts', '/assignments', '/videos', '/videos-feed', '/contact', '/privacy', '/editorial-policy'].every((p) =>
     (vercel.rewrites || []).some((r) => r.source === p && r.destination === '/index.html')
   ),
   'PATH_ROUTES alone changes what the ROUTER does with a path that already resolved; the rewrite is what makes the path resolve'
@@ -2309,7 +2315,7 @@ report(
     !/--/.test(sitemap) &&
     !/#/.test(sitemap) &&
     /<urlset[^>]*>/.test(sitemap) &&
-    (sitemap.match(/<url>/g) || []).length === 6,
+    (sitemap.match(/<url>/g) || []).length === 12,
   'XML forbids `--` inside a comment, so any prose in this file has to live in a migration or a README instead. Google also drops the fragment before indexing, so `/#about` would be a sixth copy of `/`'
 );
 report(
@@ -2326,9 +2332,9 @@ report(
       return false;
     }
     // Every loc, not just the first: a mixed-host sitemap is the worse failure,
-    // because it looks correct until you read all six.
+    // because it looks correct until you read all twelve.
     const hosts = [...sitemap.matchAll(/<loc>https:\/\/([^/]+)\//g)].map((m) => m[1]);
-    return hosts.length === 6 && hosts.every((h) => h === sitemapHost);
+    return hosts.length === 12 && hosts.every((h) => h === sitemapHost);
   })(),
   'a canonical naming one domain while the sitemap names another tells Google the two are competing pages for the same content, and it will trust neither. This went stale the moment the domain changed and nothing in the build complained.'
 );
@@ -2338,7 +2344,7 @@ report(
     indexHtml
   ) &&
     /<meta name="robots" content="index, follow" \/>/.test(indexHtml) &&
-    /<title>The Pulse \| Melvin Jones Press Club<\/title>/.test(indexHtml) &&
+    /<title>The Pulse \| Melvin Jones Press Club, Nakuru<\/title>/.test(indexHtml) &&
     /<meta\s+name="description"[\s\S]{0,200}Melvin Jones Press Club/.test(indexHtml) &&
     /<link rel="canonical" href="https:\/\/thepulse\.us\.ci\/" \/>/.test(indexHtml),
   'Search Console refuses a token that is not in the served HTML, and a crawler that does not run JavaScript would not find one injected by a script'

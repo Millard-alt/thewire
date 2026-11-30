@@ -100,7 +100,7 @@ check('every element is balanced', stack.length === 0, stack.length ? `unclosed:
 
 /* 4. Every url has the three required children --------------------------------- */
 const urls = [...raw.matchAll(/<url>([\s\S]*?)<\/url>/g)].map((x) => x[1]);
-check('exactly six <url> entries', urls.length === 6, `${urls.length} found`);
+check('exactly twelve <url> entries', urls.length === 12, `${urls.length} found`);
 
 for (const [i, body] of urls.entries()) {
   const loc = /<loc>([^<]+)<\/loc>/.exec(body)?.[1] ?? '';

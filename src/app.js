@@ -52,6 +52,9 @@ import {
   renderPodcastsPage,
   renderVideosHub,
   renderVideosFeedPage,
+  renderContactPage,
+  renderPrivacyPage,
+  renderEditorialPolicyPage,
   initPublicInteractions
 } from './views/public.js';
 
@@ -115,7 +118,11 @@ const READER_VIEWS = [
   // from this list renders but is not navigable, which is the failure mode
   // READER_VIEWS exists to prevent.
   'videos',
-  'videos-feed'
+  'videos-feed',
+  // Policy pages
+  'contact',
+  'privacy',
+  'editorial-policy'
 ];
 
 /**
@@ -127,15 +134,311 @@ const READER_VIEWS = [
  * switcher uses so a new view cannot ship without one.
  */
 const VIEW_TITLES = {
-  publication: 'The Pulse | Official Press & News',
+  publication: 'The Pulse | Melvin Jones Press Club, Nakuru',
   credits: 'Credits | The Pulse',
   gallery: 'Photo Gallery | The Pulse',
   interviews: 'Interviews | The Pulse',
   about: 'About Us | The Pulse',
   podcasts: 'Podcasts | The Pulse',
   videos: 'Media & Video | The Pulse',
-  'videos-feed': 'Videos | The Pulse'
+  'videos-feed': 'Videos | The Pulse',
+  contact: 'Contact | The Pulse',
+  privacy: 'Privacy Policy | The Pulse',
+  'editorial-policy': 'Editorial Policy | The Pulse'
 };
+
+/**
+ * Per-view SEO metadata.
+ * Each view gets unique title, description, canonical URL, and Open Graph tags.
+ * Keyed by view id (matching READER_VIEWS).
+ */
+const VIEW_META = {
+  publication: {
+    title: 'The Pulse | Melvin Jones Press Club, Nakuru',
+    description: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts from the Melvin Jones Press Club.',
+    canonical: 'https://thepulse.us.ci/',
+    ogTitle: 'The Pulse | Melvin Jones Press Club, Nakuru',
+    ogDescription: 'The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — verified news, interviews and podcasts.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  about: {
+    title: 'About Us | The Pulse',
+    description: 'Learn about The Pulse, the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Our mission, editorial standards, and the team behind the stories.',
+    canonical: 'https://thepulse.us.ci/about',
+    ogTitle: 'About Us | The Pulse',
+    ogDescription: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  credits: {
+    title: 'Credits | The Pulse',
+    description: 'Meet the team behind The Pulse — the writers, editors, photographers, and designers of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: 'https://thepulse.us.ci/credits',
+    ogTitle: 'Credits | The Pulse',
+    ogDescription: 'The writers, editors, photographers, and designers behind The Pulse, the Melvin Jones Press Club publication.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  gallery: {
+    title: 'Photo Gallery | The Pulse',
+    description: 'Browse the photo gallery of The Pulse — curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: 'https://thepulse.us.ci/gallery',
+    ogTitle: 'Photo Gallery | The Pulse',
+    ogDescription: 'Curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  interviews: {
+    title: 'Interviews | The Pulse',
+    description: 'Watch exclusive interviews from The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya sits down with commissioners, archivists, and organisers.',
+    canonical: 'https://thepulse.us.ci/interviews',
+    ogTitle: 'Interviews | The Pulse',
+    ogDescription: 'Exclusive sit-down conversations with the people shaping Nakuru, from the Melvin Jones Press Club.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  podcasts: {
+    title: 'Podcasts | The Pulse',
+    description: 'Listen to The Pulse podcasts — audio stories, interviews, and reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: 'https://thepulse.us.ci/podcasts',
+    ogTitle: 'Podcasts | The Pulse',
+    ogDescription: 'Audio stories and interviews from the Melvin Jones Press Club, Nakuru, Kenya.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  videos: {
+    title: 'Media & Video | The Pulse',
+    description: 'Watch videos from The Pulse — event highlights, match coverage, and press club video reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: 'https://thepulse.us.ci/videos',
+    ogTitle: 'Media & Video | The Pulse',
+    ogDescription: 'School event highlights, campus vlogs, match coverage, and press club video reports from Nakuru, Kenya.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  'videos-feed': {
+    title: 'Videos | The Pulse',
+    description: 'Browse all published videos from The Pulse — match coverage, event highlights, and press club video reports from Nakuru, Kenya.',
+    canonical: 'https://thepulse.us.ci/videos-feed',
+    ogTitle: 'Videos | The Pulse',
+    ogDescription: 'All published videos from the Melvin Jones Press Club, Nakuru, Kenya.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  contact: {
+    title: 'Contact | The Pulse',
+    description: 'Get in touch with The Pulse — the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Email, address, and feedback.',
+    canonical: 'https://thepulse.us.ci/contact',
+    ogTitle: 'Contact | The Pulse',
+    ogDescription: 'Contact The Pulse — the Melvin Jones Press Club student publication in Nakuru, Kenya.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  privacy: {
+    title: 'Privacy Policy | The Pulse',
+    description: 'The Pulse privacy policy — how we collect, use, and protect your data. The independent student news publication of the Melvin Jones Lions Academy Press Club, Nakuru, Kenya.',
+    canonical: 'https://thepulse.us.ci/privacy',
+    ogTitle: 'Privacy Policy | The Pulse',
+    ogDescription: 'Privacy policy for The Pulse, the Melvin Jones Press Club publication.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  },
+  'editorial-policy': {
+    title: 'Editorial Policy | The Pulse',
+    description: 'The Pulse editorial policy — our standards for accuracy, independence, fairness, attribution, privacy, and conflicts of interest. The Melvin Jones Press Club, Nakuru, Kenya.',
+    canonical: 'https://thepulse.us.ci/editorial-policy',
+    ogTitle: 'Editorial Policy | The Pulse',
+    ogDescription: 'Editorial standards and policies for The Pulse, the Melvin Jones Press Club publication.',
+    ogType: 'website',
+    ogImage: 'https://thepulse.us.ci/og-image.png'
+  }
+};
+
+/**
+ * Update the document head with view-specific SEO metadata.
+ * Updates title, meta description, canonical, Open Graph, and Twitter Card tags.
+ * @param {string} view
+ */
+function updatePageMeta(view) {
+  const meta = VIEW_META[view] || VIEW_META.publication;
+  const path = viewToPath(view);
+  const canonicalUrl = meta.canonical || `https://thepulse.us.ci${path}`;
+
+  // Update title
+  document.title = meta.title;
+
+  // Update meta description
+  let descTag = document.querySelector('meta[name="description"]');
+  if (descTag) descTag.setAttribute('content', meta.description);
+
+  // Update canonical
+  let canonicalTag = document.querySelector('link[rel="canonical"]');
+  if (canonicalTag) canonicalTag.setAttribute('href', canonicalUrl);
+
+  // Update Open Graph tags
+  let ogTitle = document.querySelector('meta[property="og:title"]');
+  if (ogTitle) ogTitle.setAttribute('content', meta.ogTitle);
+
+  let ogDesc = document.querySelector('meta[property="og:description"]');
+  if (ogDesc) ogDesc.setAttribute('content', meta.ogDescription);
+
+  let ogUrl = document.querySelector('meta[property="og:url"]');
+  if (ogUrl) ogUrl.setAttribute('content', canonicalUrl);
+
+  let ogType = document.querySelector('meta[property="og:type"]');
+  if (ogType) ogType.setAttribute('content', meta.ogType);
+
+  let ogImage = document.querySelector('meta[property="og:image"]');
+  if (ogImage) ogImage.setAttribute('content', meta.ogImage);
+
+  // Update Twitter Card tags
+  let twitterTitle = document.querySelector('meta[name="twitter:title"]');
+  if (twitterTitle) twitterTitle.setAttribute('content', meta.ogTitle);
+
+  let twitterDesc = document.querySelector('meta[name="twitter:description"]');
+  if (twitterDesc) twitterDesc.setAttribute('content', meta.ogDescription);
+
+  let twitterImage = document.querySelector('meta[name="twitter:image"]');
+  if (twitterImage) twitterImage.setAttribute('content', meta.ogImage);
+
+  // Update JSON-LD structured data for the current page
+  updateJsonLd(view, canonicalUrl, meta);
+}
+
+/**
+ * Update the JSON-LD structured data for the current view.
+ * @param {string} view
+ * @param {string} canonicalUrl
+ * @param {object} meta
+ */
+function updateJsonLd(view, canonicalUrl, meta) {
+  let script = document.querySelector('script[type="application/ld+json"]');
+  if (!script) return;
+
+  let jsonLd;
+  if (view === 'publication') {
+    jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'NewsMediaOrganization',
+      name: 'The Pulse',
+      alternateName: 'The Pulse Melvin Jones Press Club',
+      url: 'https://thepulse.us.ci/',
+      logo: 'https://thepulse.us.ci/og-image.png',
+      description: meta.description,
+      parentOrganization: {
+        '@type': 'EducationalOrganization',
+        name: 'Melvin Jones Lions Academy',
+        location: {
+          '@type': 'Place',
+          address: {
+            '@type': 'PostalAddress',
+            addressLocality: 'Nakuru',
+            addressCountry: 'KE'
+          }
+        }
+      },
+      publishingPrinciples: 'https://thepulse.us.ci/about#editorial-standards'
+    };
+  } else {
+    jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: meta.ogTitle,
+      description: meta.ogDescription,
+      url: canonicalUrl,
+      isPartOf: {
+        '@type': 'WebSite',
+        name: 'The Pulse',
+        url: 'https://thepulse.us.ci/'
+      }
+    };
+  }
+
+  script.textContent = JSON.stringify(jsonLd, null, 2);
+}
+
+/**
+ * Update page metadata for an article view (NewsArticle schema).
+ * @param {object} article
+ */
+function updateArticleMeta(article) {
+  const articleUrl = `https://thepulse.us.ci/news/${article.slug || article.id}`;
+  const articleTitle = `${escapeHtml(article.title)} | The Pulse`;
+  const articleDescription = escapeHtml((article.body || '').slice(0, 160)) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`;
+  const articleImage = article.image ? `https://thepulse.us.ci${article.image.startsWith('/') ? '' : '/'}${article.image}` : 'https://thepulse.us.ci/og-image.png';
+  const datePublished = article.published_at || article.date;
+  const dateModified = article.updated_at || article.published_at || article.date;
+
+  // Update title
+  document.title = articleTitle;
+
+  // Update meta description
+  let descTag = document.querySelector('meta[name="description"]');
+  if (descTag) descTag.setAttribute('content', articleDescription);
+
+  // Update canonical
+  let canonicalTag = document.querySelector('link[rel="canonical"]');
+  if (canonicalTag) canonicalTag.setAttribute('href', articleUrl);
+
+  // Update Open Graph tags
+  let ogTitle = document.querySelector('meta[property="og:title"]');
+  if (ogTitle) ogTitle.setAttribute('content', articleTitle);
+
+  let ogDesc = document.querySelector('meta[property="og:description"]');
+  if (ogDesc) ogDesc.setAttribute('content', articleDescription);
+
+  let ogUrl = document.querySelector('meta[property="og:url"]');
+  if (ogUrl) ogUrl.setAttribute('content', articleUrl);
+
+  let ogType = document.querySelector('meta[property="og:type"]');
+  if (ogType) ogType.setAttribute('content', 'article');
+
+  let ogImage = document.querySelector('meta[property="og:image"]');
+  if (ogImage) ogImage.setAttribute('content', articleImage);
+
+  // Update Twitter Card tags
+  let twitterTitle = document.querySelector('meta[name="twitter:title"]');
+  if (twitterTitle) twitterTitle.setAttribute('content', articleTitle);
+
+  let twitterDesc = document.querySelector('meta[name="twitter:description"]');
+  if (twitterDesc) twitterDesc.setAttribute('content', articleDescription);
+
+  let twitterImage = document.querySelector('meta[name="twitter:image"]');
+  if (twitterImage) twitterImage.setAttribute('content', articleImage);
+
+  // Update JSON-LD for NewsArticle
+  let script = document.querySelector('script[type="application/ld+json"]');
+  if (script) {
+    const authorName = article.author || 'The Pulse Staff';
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'NewsArticle',
+      headline: article.title,
+      description: articleDescription,
+      url: articleUrl,
+      image: articleImage,
+      datePublished: datePublished ? new Date(datePublished).toISOString() : new Date().toISOString(),
+      dateModified: dateModified ? new Date(dateModified).toISOString() : new Date().toISOString(),
+      author: {
+        '@type': 'Person',
+        name: authorName
+      },
+      publisher: {
+        '@type': 'NewsMediaOrganization',
+        name: 'The Pulse',
+        logo: {
+          '@type': 'ImageObject',
+          url: 'https://thepulse.us.ci/og-image.png'
+        }
+      },
+      mainEntityOfPage: {
+        '@type': 'WebPage',
+        '@id': articleUrl
+      }
+    };
+    script.textContent = JSON.stringify(jsonLd, null, 2);
+  }
+}
 
 /**
  * CLEAN PATHS, and the one place they are spelled out.
@@ -174,9 +477,24 @@ const PATH_ROUTES = {
   // The Media & Video hub and the videos archive it links to.
   '/videos': 'videos',
   '/videos-feed': 'videos-feed',
+  // Policy pages
+  '/contact': 'contact',
+  '/privacy': 'privacy',
+  '/editorial-policy': 'editorial-policy',
   // Resolves to the publication; the caller scrolls to the board afterwards.
   [ASSIGNMENTS_PATH]: 'publication'
 };
+
+/**
+ * Check if a pathname is an article route (/news/:slug).
+ * @param {string} pathname
+ * @returns {string|null} the article slug/id if it matches, null otherwise
+ */
+function parseArticlePath(pathname) {
+  const clean = String(pathname || '').trim().toLowerCase().replace(/\/+$/, '');
+  const match = clean.match(/^\/news\/(.+)$/);
+  return match ? match[1] : null;
+}
 
 /**
  * Fold a pathname onto a view id, or '' when it is not one of ours.
@@ -186,11 +504,16 @@ const PATH_ROUTES = {
  * of the page they asked for has no way to tell that is what happened.
  *
  * @param {string} pathname
- * @returns {string} a `READER_VIEWS` member, or ''
+ * @returns {string} a `READER_VIEWS` member, 'article', or ''
  */
 function pathToView(pathname) {
   const clean = String(pathname || '').trim().toLowerCase().replace(/\/+$/, '');
   const key = clean === '' ? '/' : clean;
+
+  // Check for article routes first
+  const articleSlug = parseArticlePath(pathname);
+  if (articleSlug) return 'article';
+
   return PATH_ROUTES[key] || '';
 }
 
@@ -273,9 +596,17 @@ function showReaderView(name) {
   if (target === 'videos') renderVideosHub();
   if (target === 'videos-feed') renderVideosFeedPage();
 
+  // Static policy pages — render on every reveal for consistency
+  if (target === 'contact') renderContactPage();
+  if (target === 'privacy') renderPrivacyPage();
+  if (target === 'editorial-policy') renderEditorialPolicyPage();
+
   // The browser tab follows the route, so six open tabs are six distinguishable
   // tabs. Falls back to the publication title rather than to undefined.
   document.title = VIEW_TITLES[target] || VIEW_TITLES.publication;
+
+  // Update page-specific SEO metadata (title, description, canonical, OG, JSON-LD)
+  updatePageMeta(target);
 
   // Keep the header nav's pressed state honest.
   document
@@ -376,47 +707,6 @@ function initReaderNavigation() {
     }
   });
 
-  // Land on the right page when a reader arrives with a reader-page hash, or
-  // with a CLEAN PATH.
-  //
-  // These are pages, not in-page anchors, so they need the full view swap.
-  //
-  // Driven off READER_VIEWS rather than a hand-written `if` per page. The list
-  // used to be spelled out here, which is exactly the kind of second list that
-  // drifts: #credits and #gallery were handled while #interviews was not, so a
-  // shared link to an interview silently landed on the front page. One list, and
-  // a deep link works for every page that exists.
-  //
-  // WHY THE PATH IS CHECKED AT ALL
-  // ------------------------------
-  // A fragment is not an address. Google indexes `example.com/#about` as
-  // `example.com/` and treats the fragment as a client-side state that was never
-  // part of the page it fetched, so a hash-routed publication has exactly ONE
-  // indexable URL no matter how many pages it has. That is why public/sitemap.xml
-  // could not honestly have listed anything but `/`.
-  //
-  // The hash is still honoured, and still wins, because it is what every existing
-  // shared link uses and breaking those is a worse outcome than a slightly stale
-  // canonical URL. The path is the fallback for an arrival that carries no hash.
-  const deepLink = window.location.hash.replace(/^#/, '') || pathToView(window.location.pathname);
-  if (READER_VIEWS.includes(deepLink)) showReaderView(deepLink);
-
-  // `/assignments` is not a page of its own -- the board is a SECTION of the
-  // front page -- so the route resolves to the publication and then scrolls to
-  // the board. Declared here rather than by adding it to `READER_VIEWS`, which is
-  // what keeps that list meaning "a view that owns the whole screen".
-  if (
-    !window.location.hash &&
-    String(window.location.pathname || '').replace(/\/+$/, '').toLowerCase() === ASSIGNMENTS_PATH
-  ) {
-    // Deferred by one frame: the publication paints asynchronously, so the
-    // section does not exist yet and an immediate scrollIntoView finds nothing
-    // and the reader lands on the front page with no idea why.
-    const scrollToBoard = () => byId('assignments')?.scrollIntoView({ block: 'start' });
-    if (byId('assignments')) scrollToBoard();
-    else requestAnimationFrame(() => requestAnimationFrame(scrollToBoard));
-  }
-
   // Public views ask the shell to change page without knowing how the router
   // works (src/views/public.js owns the gallery door, not the routing).
   document.addEventListener('wire:navigate', (event) => {
@@ -437,6 +727,54 @@ function initReaderNavigation() {
       history.replaceState(null, '', path);
     }
   });
+
+  // Handle article opened via modal: update URL and SEO metadata
+  document.addEventListener('wire:article-open', (event) => {
+    const article = event.detail;
+    if (!article) return;
+    const articleUrl = `/news/${article.slug || article.id}`;
+    if (window.location.pathname !== articleUrl) {
+      history.replaceState(null, '', articleUrl);
+    }
+    updateArticleMeta(article);
+  });
+
+  // Handle article routes: if the pathname is /news/:slug, open that article
+  const articleSlug = parseArticlePath(window.location.pathname);
+  if (articleSlug && !window.location.hash) {
+    // Defer until the store is hydrated
+    const tryOpenArticle = () => {
+      const article = store.getArticle(articleSlug) || store.getState().articles.find(a => a.slug === articleSlug || a.id === articleSlug);
+      if (article) {
+        openArticle(article.id);
+        // Update URL to clean article path
+        history.replaceState(null, '', `/news/${article.slug || article.id}`);
+        updateArticleMeta(article);
+      } else {
+        // Article not loaded yet, retry after a short delay
+        setTimeout(tryOpenArticle, 100);
+      }
+    };
+    tryOpenArticle();
+  }
+
+  // When article modal closes, restore the previous page's metadata
+  const articleModal = byId('article-modal');
+  if (articleModal) {
+    articleModal.addEventListener('close', () => {
+      // Restore metadata for the current reader view
+      if (readerView && readerView !== 'article') {
+        updatePageMeta(readerView);
+      } else {
+        updatePageMeta('publication');
+      }
+      // Restore URL to the current view's path
+      const path = viewToPath(readerView || 'publication');
+      if (window.location.pathname !== path) {
+        history.replaceState(null, '', path);
+      }
+    });
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -651,7 +989,28 @@ export async function boot() {
   }
 
   /* --- 4. Public view ---------------------------------------------------- */
-  renderPublic();
+  // Render chrome first (header, footer, nav), then determine the target view
+  // from the URL and show it. This ensures the correct view is rendered for
+  // prerendering and direct navigation, rather than always defaulting to publication.
+  renderChrome();
+
+  // Determine initial view from hash (priority) or clean path.
+  // Hash wins for back-compat with existing links; path is the SEO-friendly fallback.
+  const deepLink = window.location.hash.replace(/^#/, '') || pathToView(window.location.pathname);
+  const initialView = READER_VIEWS.includes(deepLink) ? deepLink : 'publication';
+  showReaderView(initialView);
+
+  // /assignments is a section of the publication, not a standalone view.
+  // If the path is /assignments (no hash), show publication and scroll to the board.
+  if (
+    !window.location.hash &&
+    String(window.location.pathname || '').replace(/\/+$/, '').toLowerCase() === ASSIGNMENTS_PATH
+  ) {
+    const scrollToBoard = () => byId('assignments')?.scrollIntoView({ block: 'start' });
+    if (byId('assignments')) scrollToBoard();
+    else requestAnimationFrame(() => requestAnimationFrame(scrollToBoard));
+  }
+
   initPublicInteractions();
   initReaderNavigation();
 

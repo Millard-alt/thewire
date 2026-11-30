@@ -1486,6 +1486,14 @@ export async function openArticle(id) {
   });
 
   openDialog('article-modal');
+
+  // Update URL and SEO metadata for the article
+  const articleUrl = `/news/${article.slug || article.id}`;
+  if (window.location.pathname !== articleUrl) {
+    history.replaceState(null, '', articleUrl);
+  }
+  // Dispatch event for app.js to update meta tags and JSON-LD
+  document.dispatchEvent(new CustomEvent('wire:article-open', { detail: article }));
 }
 
 /**
@@ -1994,7 +2002,7 @@ const NAV_LINKS = [
    * reason: it is a masthead link, and the masthead is the thing you are already
    * looking at.
    */
-  { label: 'Latest', anchor: '#latest' },
+  { label: 'Latest', page: 'publication' },
   { label: 'Assignments', anchor: '#assignments' },
   // 'Videos' is the Media & Video HUB, not the interviews archive: it offers
   // both, and /interviews is one click away from it. Podcasts stays -- the
@@ -2226,4 +2234,311 @@ function initNavigation() {
       childList: true,
       subtree: true
     });
+}
+
+/**
+ * Contact page — static content with contact details.
+ */
+export function renderContactPage() {
+  const view = byId('contact-view');
+  if (!view) return;
+
+  view.innerHTML = `
+    <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
+      <header class="mb-12 text-center">
+        <h1 class="text-4xl font-black tracking-tight md:text-5xl">Contact Us</h1>
+        <p class="mx-auto mt-4 max-w-2xl text-ink-muted">
+          We welcome story tips, feedback, corrections, and partnership inquiries. The editorial team reads every message.
+        </p>
+      </header>
+
+      <div class="grid gap-8 md:grid-cols-2">
+        <section class="panel-raised p-6 md:p-8" aria-labelledby="contact-info-heading">
+          <h2 id="contact-info-heading" class="text-2xl font-bold tracking-tight">Get in touch</h2>
+          <dl class="mt-6 space-y-5 text-base">
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">Email</dt>
+              <dd class="mt-1"><a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a></dd>
+            </div>
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">School Address</dt>
+              <dd class="mt-1">Melvin Jones Lions Academy<br />P.O. Box 1234<br />Nakuru, Kenya</dd>
+            </div>
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">Website</dt>
+              <dd class="mt-1"><a href="https://thepulse.us.ci" class="text-accent hover:underline">https://thepulse.us.ci</a></dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="panel-raised p-6 md:p-8" aria-labelledby="contact-social-heading">
+          <h2 id="contact-social-heading" class="text-2xl font-bold tracking-tight">Follow our work</h2>
+          <p class="mt-2 text-ink-muted">Stay updated with our latest stories, podcasts, and videos.</p>
+          <ul class="mt-6 space-y-3">
+            <li><a href="/podcasts" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-podcast" aria-hidden="true"></i>Podcasts</a></li>
+            <li><a href="/videos" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-video" aria-hidden="true"></i>Videos</a></li>
+            <li><a href="/gallery" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-images" aria-hidden="true"></i>Photo Gallery</a></li>
+            <li><a href="/interviews" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-microphone" aria-hidden="true"></i>Interviews</a></li>
+            <li><a href="/about" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-users" aria-hidden="true"></i>About the Team</a></li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="mt-12 panel-sunken p-6 md:p-8" aria-labelledby="contact-editorial-heading">
+        <h2 id="contact-editorial-heading" class="text-2xl font-bold tracking-tight">Editorial inquiries</h2>
+        <p class="mt-4 text-ink-muted">
+          For corrections, complaints about editorial standards, or questions about our reporting process, please contact the Editor-in-Chief directly at
+          <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
+          We aim to acknowledge corrections within 24 hours and publish them promptly.
+        </p>
+      </section>
+    </div>
+  `;
+}
+
+/**
+ * Privacy Policy page — static content.
+ */
+export function renderPrivacyPage() {
+  const view = byId('privacy-view');
+  if (!view) return;
+
+  view.innerHTML = `
+    <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
+      <header class="mb-12 text-center">
+        <h1 class="text-4xl font-black tracking-tight md:text-5xl">Privacy Policy</h1>
+        <p class="mx-auto mt-4 max-w-2xl text-ink-muted text-sm">
+          Last updated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}
+        </p>
+      </header>
+
+      <article class="prose prose-invert max-w-none space-y-8">
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">1. Who we are</h2>
+          <p>
+            The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club,
+            located in Nakuru, Kenya. Our website address is <a href="https://thepulse.us.ci" class="text-accent hover:underline">https://thepulse.us.ci</a>.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">2. What personal data we collect and why</h2>
+          <h3 class="text-xl font-semibold mt-4">Account data</h3>
+          <p>
+            When you create an account to contribute as a writer, editor, or staff member, we collect your name, email
+            address, and a password hash. This data is used solely to authenticate you and associate your byline with
+            your contributions. Passwords are hashed with bcrypt before storage and are never visible to administrators.
+          </p>
+          <h3 class="text-xl font-semibold mt-4">Portraits and bylines</h3>
+          <p>
+            Contributors may upload a portrait photo. This image is displayed next to your byline on published stories
+            and on the Credits and About pages. You may remove or replace your portrait at any time from your account
+            settings.
+          </p>
+          <h3 class="text-xl font-semibold mt-4">Analytics</h3>
+          <p>
+            We use privacy-respecting analytics to understand readership. No personally identifiable information is
+            collected. We do not use third-party tracking cookies or advertising networks.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">3. How we use your data</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>To authenticate contributors and manage editorial workflows.</li>
+            <li>To display bylines and portraits alongside published work.</li>
+            <li>To send administrative notifications (e.g., account approval, password reset).</li>
+            <li>To comply with legal obligations.</li>
+          </ul>
+          <p class="mt-2">
+            We do not sell, rent, or share your personal data with third parties for marketing purposes.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">4. Data retention</h2>
+          <p>
+            Account data is retained while your account is active. You may request account deletion at any time, which
+            will remove your personal data within 30 days. Published bylines and portraits remain part of the public
+            record unless you request their removal, in which case we will anonymise the byline to "The Pulse Staff".
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">5. Your rights</h2>
+          <p>
+            Under applicable data protection laws, you have the right to:
+          </p>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>Access the personal data we hold about you.</li>
+            <li>Request correction of inaccurate data.</li>
+            <li>Request deletion of your data (subject to editorial record-keeping requirements).</li>
+            <li>Object to processing of your data.</li>
+            <li>Data portability.</li>
+          </ul>
+          <p class="mt-2">
+            To exercise these rights, email <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">6. Security</h2>
+          <p>
+            We implement appropriate technical and organisational measures to protect personal data against unauthorised
+            access, alteration, disclosure, or destruction. All data is transmitted over HTTPS. Passwords are hashed with
+            bcrypt (minimum 12 rounds). Supabase Row Level Security enforces access control at the database level.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">7. Third-party services</h2>
+          <p>
+            Our site embeds content from YouTube (for videos) and may load fonts from Google Fonts. These services have
+            their own privacy policies. We use YouTube's privacy-enhanced mode (<code>youtube-nocookie.com</code>) for
+            embeds where possible.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">8. Changes to this policy</h2>
+          <p>
+            We may update this policy from time to time. The "Last updated" date above will reflect the most recent
+            change. Material changes will be announced on the site.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">9. Contact</h2>
+          <p>
+            Questions about this policy or our data practices? Email
+            <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
+          </p>
+        </section>
+      </article>
+    </div>
+  `;
+}
+
+/**
+ * Editorial Policy page — static content.
+ */
+export function renderEditorialPolicyPage() {
+  const view = byId('editorial-policy-view');
+  if (!view) return;
+
+  view.innerHTML = `
+    <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
+      <header class="mb-12 text-center">
+        <h1 class="text-4xl font-black tracking-tight md:text-5xl">Editorial Policy</h1>
+        <p class="mx-auto mt-4 max-w-2xl text-ink-muted text-sm">
+          Last updated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}
+        </p>
+      </header>
+
+      <article class="prose prose-invert max-w-none space-y-8">
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">Our Commitment</h2>
+          <p>
+            The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club.
+            We are committed to accurate, fair, and independent journalism that serves our school community and the
+            wider public interest in Nakuru, Kenya.
+          </p>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">1. Accuracy and Verification</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>Every fact is verified before publication using primary sources.</li>
+            <li>Names, dates, quotes, and statistics are confirmed with the relevant parties.</li>
+            <li>Corrections are published within 24 hours of discovery and prominently linked from the original article.</li>
+            <li>We do not publish rumours, unverified claims, or speculation as fact.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">2. Editorial Independence</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>The Pulse is editorially independent. No external party — including school administration, sponsors, or advertisers — directs our coverage or reviews stories before publication.</li>
+            <li>Editorial decisions are made by the student editorial board.</li>
+            <li>The faculty advisor provides guidance on law and ethics but does not assign, edit, or veto stories.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">3. Fairness and Balance</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>We seek comment from all relevant parties before publishing.</li>
+            <li>When someone declines to comment, we note that in the story.</li>
+            <li>We give subjects of criticism a meaningful opportunity to respond.</li>
+            <li>We avoid language that prejudges guilt, innocence, or intent.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">4. Attribution and Sources</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>Sources are named wherever possible.</li>
+            <li>Anonymous sources are used only when the information is vital, no alternative exists, and the source faces genuine risk.</li>
+            <li>The Editor-in-Chief must approve any anonymous source.</li>
+            <li>We do not fabricate quotes, composite characters, or fictionalise events.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">5. Privacy and Minors</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>We take special care when reporting on minors (under 18).</li>
+            <li>Names and identifiable details of students under 18 are published only with parental consent or when the student is a willing participant in a public activity (sports, performances, public speeches).</li>
+            <li>We do not publish private medical, disciplinary, or family information without consent.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">6. Conflicts of Interest</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>Staff must recuse themselves from covering stories where they have a personal, family, or financial interest.</li>
+            <li>The editorial board maintains a public register of declared conflicts.</li>
+            <li>Staff may not accept gifts, travel, or hospitality that could influence coverage.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">7. Corrections and Clarifications</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>Corrections fix factual errors and are labelled "Correction" with the date.</li>
+            <li>Clarifications address ambiguity or missing context and are labelled "Clarification".</li>
+            <li>Both are appended to the original article and listed on a corrections log.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">8. Opinion and Commentary</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>Opinion pieces are clearly labelled "Opinion" and reflect the author's views, not the publication's institutional stance.</li>
+            <li>Editorials represent the consensus of the editorial board.</li>
+            <li>Letters to the editor are welcome and published at the board's discretion.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">9. Multimedia Ethics</h2>
+          <ul class="list-disc list-inside space-y-2 mt-2">
+            <li>Photos and videos are not staged or altered to misrepresent events.</li>
+            <li>Cropping and colour correction are permitted; adding, removing, or moving elements is not.</li>
+            <li>Audio is not edited to change meaning or context.</li>
+            <li>Consent is obtained for identifiable individuals in private settings.</li>
+          </ul>
+        </section>
+
+        <section>
+          <h2 class="text-2xl font-bold tracking-tight">10. Complaints and Accountability</h2>
+          <p>
+            We take complaints seriously. If you believe we have breached these standards, email
+            <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>
+            with "Editorial Complaint" in the subject line. The editorial board will review and respond within 14 days.
+          </p>
+        </section>
+      </article>
+    </div>
+  `;
 }

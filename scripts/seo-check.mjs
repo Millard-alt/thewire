@@ -34,8 +34,8 @@ console.log('--- 1. title + description --------------------------------------')
 
 {
   const title = (html.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
-  if (title === 'The Pulse | Melvin Jones Press Club') ok(`title is exactly "${title}"`);
-  else bad(`title is "${title}", expected "The Pulse | Melvin Jones Press Club"`);
+  if (title === 'The Pulse | Melvin Jones Press Club, Nakuru') ok(`title is exactly "${title}"`);
+  else bad(`title is "${title}", expected "The Pulse | Melvin Jones Press Club, Nakuru"`);
 }
 
 {
@@ -172,8 +172,8 @@ console.log('\n--- 5. Organization JSON-LD -------------------------------------
     catch (e) { bad(`JSON-LD does not parse: ${e.message}`); }
 
     if (j) {
-      if (j['@type'] === 'Organization') ok('@type is Organization');
-      else bad(`@type is "${j['@type']}", expected Organization`);
+      if (j['@type'] === 'NewsMediaOrganization') ok('@type is NewsMediaOrganization');
+      else bad(`@type is "${j['@type']}", expected NewsMediaOrganization`);
 
       if (j.name === 'The Pulse') ok('name is "The Pulse"');
       else bad(`name is "${j.name}", expected "The Pulse"`);
@@ -187,6 +187,18 @@ console.log('\n--- 5. Organization JSON-LD -------------------------------------
 
       if (typeof j.logo === 'string' && j.logo.startsWith('https://')) ok(`logo is absolute: ${j.logo}`);
       else bad(`logo is "${j.logo}" -- it must be an absolute URL`);
+
+      if (j.parentOrganization?.['@type'] === 'EducationalOrganization') {
+        ok('parentOrganization is EducationalOrganization');
+      } else bad('parentOrganization is missing or not EducationalOrganization');
+
+      if (j.parentOrganization?.name === 'Melvin Jones Lions Academy') {
+        ok('parentOrganization name is "Melvin Jones Lions Academy"');
+      } else bad(`parentOrganization name is "${j.parentOrganization?.name}"`);
+
+      if (j.publishingPrinciples === 'https://thepulse.us.ci/about#editorial-standards') {
+        ok('publishingPrinciples points to editorial standards');
+      } else bad(`publishingPrinciples is "${j.publishingPrinciples}"`);
     }
   }
 }
