@@ -143,19 +143,17 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Inter:wght@400;500;600;700;800&family=Special+Elite&display=swap"
       rel="stylesheet"
-      integrity="sha384-bze7phDBd+ED+09KWFrwCAHs8G8DoRtUGE46IEP64YG5vDP/rKwLBv5Ost39CNkF"
-      crossorigin="anonymous"
       media="print"
       onload="this.media='all';this.onload=null"
     />
     <!--
-      SRI note: the integrity hash pins the exact bytes Google serves for this
-      css2 URL to a modern (woff2-capable) browser — which is every browser this
-      project supports — and crossorigin="anonymous" is required for SRI to be
-      checkable cross-origin (Google sends Access-Control-Allow-Origin: *).
-      The hash must be recomputed if the font list ever changes. A mismatch can
-      only ever degrade to the self-hosted faces in src/vendor-fonts.css, never
-      to unstyled text.
+      No SRI here, on purpose. Subresource Integrity pins the exact bytes a
+      server returns, but fonts.googleapis.com serves DIFFERENT CSS per
+      User-Agent (woff2 vs ttf, different unicode-range subsets), so any single
+      hash is wrong for some browser and the browser blocks the sheet and logs a
+      console error. The self-hosted faces in src/vendor-fonts.css are the real
+      guarantee: a blocked fonts.googleapis.com request can only ever degrade to
+      those local faces, never to unstyled text.
     -->
     <!--
       Local typography, first. src/vendor-fonts.css holds the Latin subsets of

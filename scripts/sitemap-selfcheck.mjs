@@ -11,6 +11,33 @@ const FILE = 'public/sitemap.xml';
 const CHECK = 'scripts/sitemap-check.mjs';
 const original = readFileSync(FILE, 'utf8');
 
+/**
+ * Write `data` to `file`, retrying a few times on the transient Windows
+ * sharing/lock error (errno -4094 / EBUSY / EPERM) a concurrent file watcher or
+ * antivirus can raise. The mutation selfchecks rewrite a real file in a tight
+ * loop, so a single momentary lock must not abort the run and leave the file
+ * half-mutated.
+ */
+function retryWrite(file, data) {
+  let lastErr;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    try {
+      writeFileSync(file, data);
+      return;
+    } catch (error) {
+      lastErr = error;
+      const code = error?.code || '';
+      if (!['EBUSY', 'EPERM', 'EACCES', 'UNKNOWN'].includes(code) && error?.errno !== -4094) {
+        throw error;
+      }
+      // brief blocking wait before the next attempt
+      const until = Date.now() + 150;
+      while (Date.now() < until) { /* spin briefly */ }
+    }
+  }
+  throw lastErr;
+}
+
 const MUTATIONS = [
   [
     'a comment containing `--` (what shipped, and what Search Console rejected)',
@@ -36,25 +63,30 @@ const MUTATIONS = [
 
 let survived = 0;
 
-for (const [label, mutate] of MUTATIONS) {
-  const mutated = mutate(original);
-  if (mutated === original) {
-    console.log(`  SKIP    ${label} -- anchor not found`);
-    survived += 1;
-    continue;
+try {
+  for (const [label, mutate] of MUTATIONS) {
+    const mutated = mutate(original);
+    if (mutated === original) {
+      console.log(`  SKIP    ${label} -- anchor not found`);
+      survived += 1;
+      continue;
+    }
+    retryWrite(FILE, mutated);
+    let caught = false;
+    try {
+      execFileSync('node', [CHECK], { stdio: 'pipe' });
+    } catch {
+      caught = true;
+    }
+    console.log(`  ${caught ? 'CAUGHT ' : 'MISSED '} ${label}`);
+    if (!caught) survived += 1;
   }
-  writeFileSync(FILE, mutated);
-  let caught = false;
-  try {
-    execFileSync('node', [CHECK], { stdio: 'pipe' });
-  } catch {
-    caught = true;
-  }
-  console.log(`  ${caught ? 'CAUGHT ' : 'MISSED '} ${label}`);
-  if (!caught) survived += 1;
+} finally {
+  // Always restore, even if a write above threw, so a crash can never leave the
+  // real sitemap mutated for the next test or the next run.
+  retryWrite(FILE, original);
 }
 
-writeFileSync(FILE, original);
 const restored = readFileSync(FILE, 'utf8');
 console.log('\nrestored:', restored === original ? 'verified byte-for-byte' : 'RESTORE FAILED');
 process.exit(survived ? 1 : 0);

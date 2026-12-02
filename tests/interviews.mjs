@@ -1010,13 +1010,20 @@ const renderedPickerIds = new Set(
  *                  this pair needs is mutual exclusion -- picking one clears the
  *                  other -- so choosing both is impossible rather than silently
  *                  resolved.
+ *   podcast-sub-bg-file, podcast-up-bg-file -- the background-music mixer
+ *                  pickers. Bound by wirePodcastMixer()/wirePodcastMixerOwner()
+ *                  (a `change` listener that loads the track into the mixer), not
+ *                  by bindFilePickers: the mixer needs the File object to decode
+ *                  and loop, not a URL written into a text box.
  */
 const pickedUpElsewhere = new Set([
   'article-extra-file',
   'staff-portrait-file',
   'podcast-file',
   'podcast-up-file',
-  'podcast-sub-file'
+  'podcast-sub-file',
+  'podcast-sub-bg-file',
+  'podcast-up-bg-file'
 ]);
 const unboundPickers = [...renderedPickerIds].filter(
   (id) => !boundPickerIds.has(id) && !pickedUpElsewhere.has(id)

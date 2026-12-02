@@ -214,11 +214,15 @@ const storeUrl = await appStoreUrl(page);
 
   check('disabling omits the #weekly container entirely', (await page.$('#weekly')) === null);
 
-  const navOff = await page.$$eval('a.nav-link[href="#weekly"]', (els) => els.map((l) => l.hidden));
+  // "Weekly" (and "Today's Pick") were deliberately removed from the header --
+  // the sections still render on the front page but are reached by scrolling, not
+  // by a nav link (see NAV_LINKS in public.js). So there is no #weekly nav link to
+  // hide; assert that invariant rather than a link that no longer exists.
+  const weeklyNavLinks = await page.$$eval('a.nav-link[href="#weekly"]', (els) => els.length);
   check(
-    'the Weekly nav links hide with the band',
-    navOff.length > 0 && navOff.every(Boolean),
-    `${navOff.length} link(s)`
+    "the header offers no #weekly nav link (removed with Today's Pick)",
+    weeklyNavLinks === 0,
+    `${weeklyNavLinks} link(s)`
   );
 
   const afterOff = await page.evaluate(async (url) => {
@@ -265,11 +269,11 @@ const storeUrl = await appStoreUrl(page);
     );
   }
 
-  const navBack = await page.$$eval('a.nav-link[href="#weekly"]', (els) => els.map((l) => l.hidden));
+  const navBack = await page.$$eval('a.nav-link[href="#weekly"]', (els) => els.length);
   check(
-    'the Weekly nav links come back too',
-    navBack.length > 0 && navBack.every((h) => h === false),
-    `${navBack.length} link(s)`
+    'the header still offers no #weekly nav link after re-enabling',
+    navBack === 0,
+    `${navBack} link(s)`
   );
 
   const afterOn = await page.evaluate(async (url) => {

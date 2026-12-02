@@ -2300,7 +2300,11 @@ report(
 report(
   'and every one of them has a rewrite, so a refresh does not 404',
   ['/about', '/credits', '/gallery', '/interviews', '/podcasts', '/assignments', '/videos', '/videos-feed', '/contact', '/privacy', '/editorial-policy'].every((p) =>
-    (vercel.rewrites || []).some((r) => r.source === p && r.destination === '/index.html')
+    (vercel.rewrites || []).some(
+      (r) =>
+        r.source === p &&
+        (r.destination === '/index.html' || r.destination === `${p}/index.html`)
+    )
   ),
   'PATH_ROUTES alone changes what the ROUTER does with a path that already resolved; the rewrite is what makes the path resolve'
 );

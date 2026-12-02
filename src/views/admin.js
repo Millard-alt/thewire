@@ -20,6 +20,7 @@
 import * as store from '../lib/store.js';
 import { publishEdition, restoreDefault as restoreEditionDefault, applyEdition, cacheEdition, getCachedEdition } from '../lib/edition.js';
 import { normaliseThemeId, sanitizeThemeOptions, THEME_IDS } from '../lib/themes.js';
+import { applyTheme } from '../lib/theme.js';
 import {
   signOut,
   isAdmin,
@@ -2501,7 +2502,7 @@ function renderThemesTab() {
       const selected = id === draftTheme ? 'checked' : '';
       return `
         <label class="panel-raised flex cursor-pointer items-center gap-3 p-4">
-          <input type="radio" name="draft-theme" value="${id}" ${selected} onchange="__setThemeDraft(this.value)" />
+          <input type="radio" name="draft-theme" value="${id}" ${selected} />
           <span class="font-semibold uppercase">${id}</span>
         </label>
       `;
@@ -2634,7 +2635,7 @@ function articleEditorDialog() {
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
               <label class="field-label" for="article-status">Status</label>
-              ${
+              <select id="article-status" class="field" ${
                 /*
                   THE STATUS DROPDOWN IS AN APPROVER CONTROL.
 
@@ -6021,6 +6022,19 @@ function bindFilePickers() {
     fileInput.dataset.bound = 'true';
     bindImagePicker(fileInput, urlInput);
   });
+
+  // Edition theme radios. These used an inline `onchange` attribute, which the
+  // production Content-Security-Policy blocks (no 'unsafe-inline'), so picking
+  // an edition did nothing on the deployed site while working in dev. Bound
+  // here like every other control; guarded so a re-render cannot double-bind.
+  document.querySelectorAll('input[name="draft-theme"]').forEach((radio) => {
+    if (radio.dataset.bound === 'true') return;
+    radio.dataset.bound = 'true';
+    radio.addEventListener('change', () => {
+      themeDraft = radio.value;
+      paintActiveTab();
+    });
+  });
 /*
     THE WRITER PODCAST PAIR IS AUDIO, NOT IMAGE, so it does not go through
     bindImagePicker: that helper UPLOADS the chosen file to storage and writes the
@@ -7035,6 +7049,15 @@ function handleChange(event) {
 
   if (target.name === 'draft-theme') {
     paintActiveTab();
+    return;
+  }
+
+  /* --- Appearance: dark / light switch ------------------------------------
+     This control rendered but had no listener, so flipping it did nothing in
+     any environment. applyTheme() persists the choice to this browser and
+     broadcasts `wire:themechange`, which repaints the nav switch icon too. */
+  if (target.id === 'admin-theme-toggle') {
+    applyTheme(target.checked ? 'dark' : 'light');
     return;
   }
 

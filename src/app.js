@@ -40,7 +40,8 @@ import {
   byId,
   isOpen,
   closeDialog,
-  showToast
+  showToast,
+  escapeHtml
 } from './lib/dom.js';
 
 import {

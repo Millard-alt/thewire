@@ -145,7 +145,9 @@ const SNAPSHOT = () => ({
   // Anchor links ("Masthead", "Weekly Features") do nothing but scroll, which is
   // a correct and complete behaviour with no DOM trace at all.
   scroll: Math.round(window.scrollY),
-  len: document.body.innerHTML.length
+  // A navigating click can unload the document for a moment; body is briefly
+  // null then. Guard it so the snapshot never throws mid-sweep.
+  len: document.body ? document.body.innerHTML.length : 0
 });
 
 /** The selector for controls, and the reason it avoids quotes. */
