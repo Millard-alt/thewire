@@ -8,59 +8,7 @@
   "trailingSlash": false,
   "rewrites": [
     {
-      "source": "/about",
-      "destination": "/about/index.html"
-    },
-    {
-      "source": "/credits",
-      "destination": "/credits/index.html"
-    },
-    {
-      "source": "/gallery",
-      "destination": "/gallery/index.html"
-    },
-    {
-      "source": "/interviews",
-      "destination": "/interviews/index.html"
-    },
-    {
-      "source": "/podcasts",
-      "destination": "/podcasts/index.html"
-    },
-    {
-      "source": "/videos",
-      "destination": "/videos/index.html"
-    },
-    {
-      "source": "/videos-feed",
-      "destination": "/videos-feed/index.html"
-    },
-    {
-      "source": "/assignments",
-      "destination": "/assignments/index.html"
-    },
-    {
-      "source": "/contact",
-      "destination": "/contact/index.html"
-    },
-    {
-      "source": "/privacy",
-      "destination": "/privacy/index.html"
-    },
-    {
-      "source": "/editorial-policy",
-      "destination": "/editorial-policy/index.html"
-    },
-    {
-      "source": "/news/:slug*",
-      "destination": "/index.html"
-    },
-    {
       "source": "/(.*)",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/",
       "destination": "/index.html"
     }
   ],
