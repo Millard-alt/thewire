@@ -1,0 +1,27 @@
+# The Pulse | Melvin Jones Press Club, Nakuru
+
+Independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.
+
+Site: https://thepulse.us.ci
+
+## Sections
+
+- Home: /
+- About: /about
+- Credits: /credits
+- Gallery: /gallery
+- Interviews: /interviews
+- Podcasts: /podcasts
+- Videos: /videos
+- Assignments: /assignments
+- Contact: /contact
+- Privacy: /privacy
+- Editorial Policy: /editorial-policy
+- News articles: /news/:slug
+
+## Structured data
+
+- Sitemap: https://thepulse.us.ci/sitemap.xml
+- RSS: https://thepulse.us.ci/rss.xml
+- Organization: NewsMediaOrganization (NewsMediaOrganization in ld+json on homepage)
+- Location: Nakuru, Kenya

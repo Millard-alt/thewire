@@ -21,5 +21,30 @@ Allow: /manifest.webmanifest
 Allow: /theme-boot.js
 Allow: /sw.js
 
+# AI crawlers — allow crawling and indexing of public content
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+User-agent: Applebot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
 # Absolute URL for the sitemap
 Sitemap: https://thepulse.us.ci/sitemap.xml

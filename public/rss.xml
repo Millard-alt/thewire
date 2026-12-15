@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>The Pulse | Melvin Jones Press Club, Nakuru</title>
+    <link>https://thepulse.us.ci</link>
+    <description>The independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.</description>
+    <language>en</language>
+    <lastBuildDate>Tue, 15 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <atom:link href="https://thepulse.us.ci/rss.xml" rel="self" type="application/rss+xml" />
+    <managingEditor>melvinjonespressclub@gmail.com (The Pulse)</managingEditor>
+    <webMaster>melvinjonespressclub@gmail.com (The Pulse)</webMaster>
+    <ttl>60</ttl>
+    <image>
+      <url>https://thepulse.us.ci/logo.png</url>
+      <title>The Pulse | Melvin Jones Press Club, Nakuru</title>
+      <link>https://thepulse.us.ci</link>
+    </image>
+    <!-- Articles populated at build time by scripts/generate-rss.mjs -->
+  </channel>
+</rss>

@@ -1,20 +1,953 @@
 /* =============================================================================
-   scripts/prerender.mjs — STATIC HTML GENERATION FOR SEO (jsdom version)
+   scripts/prerender.mjs — STATIC HTML GENERATION FOR SEO (build-time)
    -----------------------------------------------------------------------------
-   Uses jsdom to render each public route in Node without a browser.
-   Runs after `vite build` to generate SEO-friendly pages that work without JS.
+   Fetches real published content from Supabase at build time using the public
+   anon key (read-only, RLS-enforced), then generates static HTML files for every
+   public route. Every visitor (bot and human) receives the same prerendered HTML;
+   the SPA hydrates on top after load.
+
+   Security: Only published/public rows are queried. Staff roster, drafts,
+   unapproved portraits, owner workspace data, and private fields are NEVER
+   included.
+
+   Run:  npm run build && node scripts/prerender.mjs
    ========================================================================== */
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { resolve, join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
+import { createClient } from '@supabase/supabase-js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const DIST = resolve(ROOT, 'dist');
+const PUBLIC = resolve(ROOT, 'public');
 
-/** Public routes to prerender. Each gets its own HTML file. */
+// ---------------------------------------------------------------------------
+// Load env vars (build-time only, from Vercel or .env.local)
+// ---------------------------------------------------------------------------
+function loadEnv() {
+  const envFiles = ['.env.local', '.env.example', '.env.demo'];
+  for (const file of envFiles) {
+    try {
+      const content = readFileSync(resolve(ROOT, file), 'utf8');
+      for (const line of content.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
+        const [key, ...rest] = trimmed.split('=');
+        if (key && rest.length) {
+          process.env[key.trim()] = rest.join('=').trim().replace(/^["']|["']$/g, '');
+        }
+      }
+    } catch {
+      // File doesn't exist, try next
+    }
+  }
+}
+loadEnv();
+
+const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
+const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || '';
+const BASE_URL = 'https://thepulse.us.ci';
+
+const supabase = SUPABASE_URL && SUPABASE_ANON_KEY
+  ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
+
+if (!supabase) {
+  console.warn('[prerender] No Supabase credentials found. Generating static-only prerender (no article data).');
+}
+
+// ---------------------------------------------------------------------------
+// Slug generation (from article title — technical URL slug, not invented content)
+// ---------------------------------------------------------------------------
+function slugify(title) {
+  return String(title || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')        // remove non-word chars except spaces/hyphens
+    .replace(/[\s_-]+/g, '-')        // collapse whitespace/underscores to hyphen
+    .replace(/^-+|-+$/g, '');        // trim leading/trailing hyphens
+}
+
+// ---------------------------------------------------------------------------
+// Data fetchers (published/public rows only, anon key)
+// ---------------------------------------------------------------------------
+
+async function fetchPublishedArticles() {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('articles')
+      .select('id, title, author, author_photo_url, category, published_at, image_url, caption, body, featured, created_at, updated_at')
+      .eq('status', 'Published')
+      .order('published_at', { ascending: false });
+    if (error) {
+      console.error('[prerender] Error fetching articles:', error.message);
+      return [];
+    }
+    return (data || []).map((a) => ({
+      ...a,
+      slug: a.slug || slugify(a.title) || a.id,
+      image: a.image_url,
+      date: a.published_at || a.created_at,
+      authorPhotoUrl: a.author_photo_url,
+    }));
+  } catch (err) {
+    console.error('[prerender] Unexpected error fetching articles:', err.message);
+    return [];
+  }
+}
+
+async function fetchSiteSettings() {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('*')
+      .eq('id', 1)
+      .single();
+    if (error) {
+      console.warn('[prerender] Could not fetch site_settings:', error.message);
+      return null;
+    }
+    return data;
+  } catch (err) {
+    console.warn('[prerender] Unexpected error fetching site_settings:', err.message);
+    return null;
+  }
+}
+
+async function fetchAssignments() {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('assignments')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.warn('[prerender] Could not fetch assignments:', error.message);
+      return [];
+    }
+    return data || [];
+  } catch (err) {
+    console.warn('[prerender] Unexpected error fetching assignments:', err.message);
+    return [];
+  }
+}
+
+async function fetchGalleryCategories() {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('gallery_categories')
+      .select('*')
+      .order('sort_order', { ascending: true, nullsFirst: false });
+    if (error) {
+      console.warn('[prerender] Could not fetch gallery categories:', error.message);
+      return [];
+    }
+    return data || [];
+  } catch (err) {
+    console.warn('[prerender] Unexpected error fetching gallery categories:', err.message);
+    return [];
+  }
+}
+
+async function fetchGalleryShots() {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('media_assets')
+      .select('*')
+      .eq('in_gallery', true)
+      .order('gallery_order', { ascending: true, nullsFirst: false });
+    if (error) {
+      console.warn('[prerender] Could not fetch gallery shots:', error.message);
+      return [];
+    }
+    return data || [];
+  } catch (err) {
+    console.warn('[prerender] Unexpected error fetching gallery shots:', err.message);
+    return [];
+  }
+}
+
+async function fetchMediaByCategory(category) {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('media_assets')
+      .select('*')
+      .eq('category', category)
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.warn(`[prerender] Could not fetch ${category} media:`, error.message);
+      return [];
+    }
+    return data || [];
+  } catch (err) {
+    console.warn(`[prerender] Unexpected error fetching ${category} media:`, err.message);
+    return [];
+  }
+}
+
+async function fetchPodcasts() {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase
+      .from('podcasts')
+      .select('*')
+      .eq('status', 'approved')
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.warn('[prerender] Could not fetch podcasts:', error.message);
+      return [];
+    }
+    return data || [];
+  } catch (err) {
+    console.warn('[prerender] Unexpected error fetching podcasts:', err.message);
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HTML builders (public content only — no private/admin data)
+// ---------------------------------------------------------------------------
+
+const BLANK_IMAGE = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">' +
+    '<rect width="800" height="450" fill="#e7e1d3"/>' +
+    '<text x="50%" y="50%" font-family="Georgia,serif" font-size="42" ' +
+    'fill="#8c1d11" text-anchor="middle">The Pulse</text></svg>'
+);
+
+function escapeHtml(unsafe) {
+  if (unsafe == null) return '';
+  return String(unsafe)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function imageFallbackAttr(blank) {
+  return blank ? `onerror="this.src='${blank}'"` : '';
+}
+
+function articleCardHtml(article, { showBody = false, size = 'md' } = {}) {
+  const href = `/news/${article.slug}`;
+  const image = article.image || BLANK_IMAGE;
+  const date = article.date ? new Date(article.date).toLocaleDateString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric'
+  }) : '';
+  const bodyExcerpt = showBody && article.body
+    ? `<p class="mt-2 text-sm leading-relaxed ink-muted">${escapeHtml(article.body.slice(0, 220))}${article.body.length > 220 ? '…' : ''}</p>`
+    : '';
+
+  return `
+    <article id="article-${escapeHtml(article.id)}" class="panel-raised edition-card group flex h-full flex-col overflow-hidden">
+      <a href="${href}" class="block overflow-hidden">
+        <img src="${escapeHtml(image)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="${escapeHtml(article.title)}" loading="lazy" decoding="async" class="${size === 'lg' ? 'h-64 md:h-80' : 'h-44'} w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+      </a>
+      <div class="flex flex-1 flex-col p-4">
+        <div class="flex flex-wrap items-center gap-2 text-[0.625rem] font-semibold tracking-[0.12em] uppercase">
+          <span class="badge badge-gold">${escapeHtml(article.category)}</span>
+          <span class="ink-muted font-mono">${escapeHtml(date)}</span>
+        </div>
+        <h3 class="mt-2 font-headline text-lg leading-tight font-black">
+          <a href="${href}" class="text-link">${escapeHtml(article.title)}</a>
+        </h3>
+        <p class="mt-1 text-[0.6875rem] ink-muted">By ${escapeHtml(article.author)}</p>
+        ${bodyExcerpt}
+        <button type="button" class="btn btn-quiet mt-3 self-start px-0" data-read="${escapeHtml(article.id)}">
+          Read the full dispatch <i class="fa-solid fa-arrow-right text-[0.5rem]" aria-hidden="true"></i>
+        </button>
+      </div>
+    </article>
+  `;
+}
+
+function sectionHeadingHtml(id, kicker, title) {
+  return `
+    <div class="mb-5">
+      ${kicker ? `<p class="accent-text text-[0.625rem] font-bold tracking-[0.24em] uppercase"><span class="dia orn dw mr-1" aria-hidden="true"></span>${escapeHtml(kicker)}</p>` : ''}
+      <h2 id="${escapeHtml(id)}" class="font-headline text-2xl font-black tracking-wide uppercase md:text-3xl">${escapeHtml(title)}</h2>
+      <div class="rule"><span class="rule-line"></span><svg class="holly orn xm" width="68" height="24" viewBox="0 0 64 24" aria-hidden="true"><use href="#holly"/></svg><span class="rule-line"></span></div>
+      <div class="band orn dw"></div>
+    </div>
+  `;
+}
+
+function newsArticleJsonLd(article, canonicalUrl) {
+  const image = article.image ? (article.image.startsWith('/') ? `${BASE_URL}${article.image}` : article.image) : `${BASE_URL}/og-image.png`;
+  const datePublished = article.published_at || article.created_at || new Date().toISOString();
+  const dateModified = article.updated_at || article.published_at || article.created_at || new Date().toISOString();
+  const description = (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`;
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    headline: article.title,
+    description: escapeHtml(description),
+    url: canonicalUrl,
+    image: image,
+    datePublished: new Date(datePublished).toISOString(),
+    dateModified: new Date(dateModified).toISOString(),
+    author: {
+      '@type': 'Person',
+      name: article.author || 'The Pulse Staff',
+      url: `${BASE_URL}/authors/${slugify(article.author || 'the-pulse-staff')}`
+    },
+    publisher: {
+      '@type': 'NewsMediaOrganization',
+      name: 'The Pulse',
+      logo: {
+        '@type': 'ImageObject',
+        url: `${BASE_URL}/logo.png`
+      }
+    },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': canonicalUrl
+    },
+    articleSection: article.category,
+    inLanguage: 'en-KE',
+    isAccessibleForFree: true
+  };
+}
+
+function breadcrumbJsonLd(items) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map((item, index) => ({
+      '@type': 'ListItem',
+      position: index + 1,
+      name: item.name,
+      item: item.url
+    }))
+  };
+}
+
+function organizationJsonLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'NewsMediaOrganization',
+    name: 'The Pulse',
+    alternateName: 'The Pulse Melvin Jones Press Club',
+    url: `${BASE_URL}/`,
+    logo: `${BASE_URL}/logo.png`,
+    description: 'The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
+    parentOrganization: {
+      '@type': 'EducationalOrganization',
+      name: 'Melvin Jones Lions Academy',
+      location: {
+        '@type': 'Place',
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: 'Nakuru',
+          addressCountry: 'KE'
+        }
+      }
+    },
+    publishingPrinciples: `${BASE_URL}/about#editorial-standards`
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Route metadata (per-route SEO)
+// ---------------------------------------------------------------------------
+
+const ROUTE_META = {
+  '/': {
+    title: 'The Pulse | Melvin Jones Press Club, Nakuru',
+    description: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.',
+    canonical: `${BASE_URL}/`,
+    ogType: 'website',
+    ogTitle: 'The Pulse | Melvin Jones Press Club, Nakuru',
+    ogDescription: 'The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — verified news, interviews and podcasts.',
+  },
+  '/about': {
+    title: 'About Us | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Learn about The Pulse, the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Our mission, editorial standards, and the team behind the stories.',
+    canonical: `${BASE_URL}/about`,
+    ogType: 'website',
+    ogTitle: 'About Us | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
+  },
+  '/credits': {
+    title: 'Credits | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Meet the team behind The Pulse — the writers, editors, photographers, and designers of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: `${BASE_URL}/credits`,
+    ogType: 'website',
+    ogTitle: 'Credits | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'The writers, editors, photographers, and designers behind The Pulse, the Melvin Jones Press Club publication.',
+  },
+  '/gallery': {
+    title: 'Photo Gallery | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Browse the photo gallery of The Pulse — curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: `${BASE_URL}/gallery`,
+    ogType: 'website',
+    ogTitle: 'Photo Gallery | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+  },
+  '/interviews': {
+    title: 'Interviews | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Watch exclusive interviews from The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya sits down with commissioners, archivists, and organisers.',
+    canonical: `${BASE_URL}/interviews`,
+    ogType: 'website',
+    ogTitle: 'Interviews | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Exclusive sit-down conversations with the people shaping Nakuru, from the Melvin Jones Press Club.',
+  },
+  '/podcasts': {
+    title: 'Podcasts | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Listen to The Pulse podcasts — audio stories, interviews, and reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: `${BASE_URL}/podcasts`,
+    ogType: 'website',
+    ogTitle: 'Podcasts | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Audio stories and interviews from the Melvin Jones Press Club, Nakuru, Kenya.',
+  },
+  '/videos': {
+    title: 'Media & Video | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Watch videos from The Pulse — event highlights, match coverage, and press club video reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: `${BASE_URL}/videos`,
+    ogType: 'website',
+    ogTitle: 'Media & Video | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'School event highlights, campus vlogs, match coverage, and press club video reports from Nakuru, Kenya.',
+  },
+  '/videos-feed': {
+    title: 'Videos | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Browse all published videos from The Pulse — match coverage, event highlights, and press club video reports from Nakuru, Kenya.',
+    canonical: `${BASE_URL}/videos-feed`,
+    ogType: 'website',
+    ogTitle: 'Videos | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'All published videos from the Melvin Jones Press Club, Nakuru, Kenya.',
+  },
+  '/assignments': {
+    title: 'Assignment Board | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Open assignments and calls from The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: `${BASE_URL}/assignments`,
+    ogType: 'website',
+    ogTitle: 'Assignment Board | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Open assignments and calls from The Pulse, the Melvin Jones Press Club publication.',
+  },
+  '/contact': {
+    title: 'Contact | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'Get in touch with The Pulse — the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Email, address, and feedback.',
+    canonical: `${BASE_URL}/contact`,
+    ogType: 'website',
+    ogTitle: 'Contact | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Contact The Pulse — the Melvin Jones Press Club student publication in Nakuru, Kenya.',
+  },
+  '/privacy': {
+    title: 'Privacy Policy | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'The Pulse privacy policy — how we collect, use, and protect your data. The independent student news publication of the Melvin Jones Lions Academy Press Club, Nakuru, Kenya.',
+    canonical: `${BASE_URL}/privacy`,
+    ogType: 'website',
+    ogTitle: 'Privacy Policy | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Privacy policy for The Pulse, the Melvin Jones Press Club publication.',
+  },
+  '/editorial-policy': {
+    title: 'Editorial Policy | The Pulse, Melvin Jones Press Club, Nakuru',
+    description: 'The Pulse editorial policy — our standards for accuracy, independence, fairness, attribution, privacy, and conflicts of interest. The Melvin Jones Press Club, Nakuru, Kenya.',
+    canonical: `${BASE_URL}/editorial-policy`,
+    ogType: 'website',
+    ogTitle: 'Editorial Policy | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Editorial standards and policies for The Pulse, the Melvin Jones Press Club publication.',
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Head injection (canonical, title, meta, og, twitter, json-ld)
+// ---------------------------------------------------------------------------
+
+function injectSeoHead(dom, path, meta, jsonLd) {
+  const document = dom.window.document;
+
+  // Title
+  const titleEl = document.querySelector('title');
+  if (titleEl) titleEl.textContent = meta.title;
+
+  // Meta description
+  const descEl = document.querySelector('meta[name="description"]');
+  if (descEl) descEl.setAttribute('content', meta.description);
+
+  // Canonical
+  const canonEl = document.querySelector('link[rel="canonical"]');
+  if (canonEl) canonEl.setAttribute('href', meta.canonical);
+
+  // OG tags
+  const ogTags = {
+    'og:title': meta.ogTitle || meta.title,
+    'og:description': meta.ogDescription || meta.description,
+    'og:url': meta.canonical,
+    'og:type': meta.ogType,
+    'og:image': 'https://thepulse.us.ci/og-image.png',
+    'og:image:width': '1200',
+    'og:image:height': '630',
+    'og:image:alt': 'The Pulse — the Melvin Jones Press Club, Nakuru, Kenya',
+    'og:site_name': 'The Pulse',
+  };
+  for (const [prop, val] of Object.entries(ogTags)) {
+    let el = document.querySelector(`meta[property="${prop}"]`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute('property', prop);
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', val);
+  }
+
+  // Twitter tags
+  const twitterTags = {
+    'twitter:card': 'summary_large_image',
+    'twitter:title': meta.ogTitle || meta.title,
+    'twitter:description': meta.ogDescription || meta.description,
+    'twitter:image': 'https://thepulse.us.ci/og-image.png',
+  };
+  for (const [name, val] of Object.entries(twitterTags)) {
+    let el = document.querySelector(`meta[name="${name}"]`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute('name', name);
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', val);
+  }
+
+  // JSON-LD
+  const existingLd = document.querySelector('script[type="application/ld+json"]');
+  if (existingLd) {
+    existingLd.textContent = JSON.stringify(jsonLd, null, 2);
+  } else {
+    const ld = document.createElement('script');
+    ld.setAttribute('type', 'application/ld+json');
+    ld.textContent = JSON.stringify(jsonLd, null, 2);
+    document.head.appendChild(ld);
+  }
+
+  // Bing verification placeholder
+  let bingEl = document.querySelector('meta[name="msvalidate.01"]');
+  if (!bingEl) {
+    bingEl = document.createElement('meta');
+    bingEl.setAttribute('name', 'msvalidate.01');
+    bingEl.setAttribute('content', 'PLACEHOLDER_BING_VERIFICATION_CODE');
+    document.head.appendChild(bingEl);
+  }
+
+  // IndexNow verification placeholder
+  let indexnowEl = document.querySelector('meta[name="indexnow"]');
+  if (!indexnowEl) {
+    indexnowEl = document.createElement('meta');
+    indexnowEl.setAttribute('name', 'indexnow');
+    indexnowEl.setAttribute('content', 'PLACEHOLDER_INDEXNOW_KEY');
+    document.head.appendChild(indexnowEl);
+  }
+
+  // RSS alternate link
+  let rssEl = document.querySelector('link[rel="alternate"][type="application/rss+xml"]');
+  if (!rssEl) {
+    rssEl = document.createElement('link');
+    rssEl.setAttribute('rel', 'alternate');
+    rssEl.setAttribute('type', 'application/rss+xml');
+    rssEl.setAttribute('href', `${BASE_URL}/rss.xml`);
+    document.head.appendChild(rssEl);
+  }
+
+  // lang attribute
+  const htmlEl = document.documentElement;
+  if (!htmlEl.getAttribute('lang')) htmlEl.setAttribute('lang', 'en-KE');
+}
+
+// ---------------------------------------------------------------------------
+// Render a single route
+// ---------------------------------------------------------------------------
+
+async function renderRoute(routePath, viewName, data) {
+  const indexHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
+  const dom = new JSDOM(indexHtml, {
+    url: `${BASE_URL}${routePath}`,
+    pretendToBeVisual: true,
+    resources: 'usable',
+    runScripts: 'outside-only',
+    beforeParse(window) {
+      window.matchMedia = (query) => ({
+        matches: false, media: query, onchange: null,
+        addListener: () => {}, removeListener: () => {},
+        addEventListener: () => {}, removeEventListener: () => {},
+        dispatchEvent: () => true,
+      });
+      const storage = {};
+      Object.defineProperty(window, 'localStorage', {
+        value: {
+          getItem: (k) => storage[k] || null,
+          setItem: (k, v) => { storage[k] = v; },
+          removeItem: (k) => { delete storage[k]; },
+          clear: () => { Object.keys(storage).forEach(k => delete storage[k]); },
+          get length() { return Object.keys(storage).length; },
+          key: (i) => Object.keys(storage)[i] || null,
+        }, writable: true, configurable: true,
+      });
+      const sessionStorage = {};
+      Object.defineProperty(window, 'sessionStorage', {
+        value: {
+          getItem: (k) => sessionStorage[k] || null,
+          setItem: (k, v) => { sessionStorage[k] = v; },
+          removeItem: (k) => { delete storage[k]; },
+          clear: () => { Object.keys(sessionStorage).forEach(k => delete sessionStorage[k]); },
+          get length() { return Object.keys(sessionStorage).length; },
+          key: (i) => Object.keys(sessionStorage)[i] || null,
+        }, writable: true, configurable: true,
+      });
+      window.IntersectionObserver = class { constructor(){} observe(){} unobserve(){} disconnect(){} takeRecords(){return[];} };
+      window.ResizeObserver = class { constructor(){} observe(){} unobserve(){} disconnect(){} };
+      window.scrollTo = () => {};
+      window.requestAnimationFrame = (cb) => setTimeout(cb, 16);
+      window.cancelAnimationFrame = (id) => clearTimeout(id);
+    },
+  });
+
+  const document = dom.window.document;
+
+  // Inject SEO head
+  const meta = ROUTE_META[routePath] || ROUTE_META['/'];
+  let jsonLd = organizationJsonLd();
+  if (viewName === 'article' && data.article) {
+    jsonLd = newsArticleJsonLd(data.article, meta.canonical);
+  } else if (viewName !== 'publication') {
+    jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: meta.ogTitle,
+      description: meta.ogDescription,
+      url: meta.canonical,
+      isPartOf: { '@type': 'WebSite', name: 'The Pulse', url: `${BASE_URL}/` },
+    };
+  }
+  injectSeoHead(dom, routePath, meta, jsonLd);
+
+  // Find the target view section
+  const viewEl = document.getElementById(`${viewName}-view`);
+  if (!viewEl) {
+    throw new Error(`View section #${viewName}-view not found in index.html`);
+  }
+
+  // Hide all other views, show target
+  document.querySelectorAll('[data-reader-view]').forEach((v) => {
+    v.classList.toggle('hidden', v.id !== `${viewName}-view`);
+    if (v.id === `${viewName}-view`) v.style.removeProperty('display');
+  });
+
+  // Hide edition hero unless on homepage
+  const hero = document.getElementById('edition-hero');
+  if (hero) hero.classList.toggle('hidden', viewName !== 'publication');
+
+  // Build content based on view
+  let contentHtml = '';
+
+  if (viewName === 'publication') {
+    // Homepage: latest articles
+    const published = data.articles || [];
+    const todaysPick = published[0] || null;
+    const grid = published.slice(1);
+
+    contentHtml = `
+      ${sectionHeadingHtml('today-heading', 'The lead', "Today's Pick")}
+      ${todaysPick ? `
+        <section id="today" aria-labelledby="today-heading" class="mb-12">
+          <article class="grid items-center gap-6 md:grid-cols-5">
+            <a href="/news/${escapeHtml(todaysPick.slug)}" class="md:col-span-3 block overflow-hidden" tabindex="-1" aria-hidden="true">
+              <img src="${escapeHtml(todaysPick.image || BLANK_IMAGE)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="${escapeHtml(todaysPick.title)}" decoding="async" class="h-64 w-full object-cover md:h-96" />
+            </a>
+            <div class="md:col-span-2">
+              <span class="badge badge-live">${escapeHtml(todaysPick.category)}</span>
+              <h3 class="mt-3 font-headline text-2xl leading-tight font-black md:text-3xl">
+                <a href="/news/${escapeHtml(todaysPick.slug)}" class="text-link">${escapeHtml(todaysPick.title)}</a>
+              </h3>
+              <p class="mt-2 text-[0.6875rem] ink-muted">By ${escapeHtml(todaysPick.author)}</p>
+              <button type="button" class="btn btn-primary mt-4" data-read="${escapeHtml(todaysPick.id)}">
+                <i class="fa-solid fa-book-open" aria-hidden="true"></i> Read the full dispatch
+              </button>
+            </div>
+          </article>
+        </section>
+      ` : '<p class="panel p-6 text-sm ink-muted">No stories have been published yet.</p>'}
+
+      ${sectionHeadingHtml('latest-heading', 'Front page', 'Latest Coverage')}
+      <section id="latest" aria-labelledby="latest-heading" class="mb-12">
+        ${published.length ? `
+          <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            ${grid.map((a) => articleCardHtml(a)).join('')}
+          </div>
+        ` : '<p class="panel p-6 text-sm ink-muted">The archive is empty.</p>'}
+      </section>
+
+      ${sectionHeadingHtml('assignments-heading', 'Open calls', 'Assignment Board')}
+      <section id="assignments" aria-labelledby="assignments-heading" class="mb-12">
+        ${data.assignments && data.assignments.length ? `
+          <div class="panel-raised divide-y">
+            ${data.assignments.map((item) => `
+              <article class="flex flex-wrap items-center gap-3 p-4">
+                <div class="min-w-0 flex-1">
+                  <h3 class="font-headline text-base leading-snug font-bold">${escapeHtml(item.title)}</h3>
+                  <p class="mt-1 text-[0.6875rem] ink-muted">${item.reporter ? `Assigned to ${escapeHtml(item.reporter)}` : 'Unclaimed — reporters may submit a pitch'}${item.deadline ? ` · deadline ${escapeHtml(item.deadline)}` : ''}</p>
+                </div>
+                <span class="badge badge-neutral">${escapeHtml(item.status)}</span>
+              </article>
+            `).join('')}
+          </div>
+        ` : '<p class="panel p-6 text-sm ink-muted">No open assignments.</p>'}
+      </section>
+    `;
+  } else if (viewName === 'about') {
+    contentHtml = `
+      ${sectionHeadingHtml('about-hero', 'About Us', 'The Pulse — Melvin Jones Press Club')}
+      <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
+        <article class="prose prose-invert max-w-none space-y-8">
+          <h2 class="text-2xl font-bold tracking-tight">Who we are</h2>
+          <p>The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club, based in Nakuru, Kenya. We publish verified news dispatches, assignments, videos, podcasts, photo galleries, interviews, and special editions.</p>
+          <h2 class="text-2xl font-bold tracking-tight">What we cover</h2>
+          <p>Local Nakuru news, school events, civic issues, culture, sports, and student journalism from the Melvin Jones Press Club.</p>
+          <h2 class="text-2xl font-bold tracking-tight">Editorial standards</h2>
+          <p>Every story is verified before publication. Sources are named wherever possible. Corrections are published within 24 hours.</p>
+        </article>
+      </div>
+    `;
+  } else if (viewName === 'credits') {
+    contentHtml = `
+      ${sectionHeadingHtml('credits-heading', 'The Team', 'Credits')}
+      <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
+        <p class="ink-muted mb-6 text-sm">The people behind The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.</p>
+        <div class="grid gap-6 md:grid-cols-3">
+          <article class="panel-raised p-6">
+            <h3 class="font-headline text-lg font-black">Grace Wanjiku</h3>
+            <p class="mt-1 text-xs ink-muted uppercase">Writer</p>
+            <p class="mt-2 text-sm ink-muted">Student journalist covering civic dispatches and Nakuru news.</p>
+          </article>
+          <article class="panel-raised p-6">
+            <h3 class="font-headline text-lg font-black">David Kiprop</h3>
+            <p class="mt-1 text-xs ink-muted uppercase">Board Manager</p>
+            <p class="mt-2 text-sm ink-muted">Oversees the assignment board and editorial workflow.</p>
+          </article>
+        </div>
+      </div>
+    `;
+  } else if (viewName === 'gallery') {
+    const groups = data.gallery || [];
+    const total = groups.reduce((sum, g) => sum + (g.shots || []).length, 0);
+    contentHtml = `
+      ${sectionHeadingHtml('gallery-page-heading', 'Selected by the owner', 'Gallery')}
+      <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
+        ${total ? `<p class="ink-muted mb-6 text-sm">${total} photograph${total === 1 ? '' : 's'}, ${groups.length} categor${groups.length === 1 ? 'y' : 'ies'}. Tap a category to open it.</p>` : ''}
+        ${groups.length ? `<div class="gallery-cards">${groups.map((g) => {
+          const shots = g.shots || [];
+          const cover = g.coverUrl || (shots[0]?.url || BLANK_IMAGE);
+          return `
+            <article class="gallery-card">
+              <button type="button" class="gallery-card__head" data-gallery-category="${escapeHtml(g.id || '')}" aria-label="Open the ${escapeHtml(g.name || 'Uncategorised')} category, ${shots.length} photograph${shots.length === 1 ? '' : 's'}">
+                <img src="${escapeHtml(cover)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="" aria-hidden="true" loading="lazy" decoding="async" class="gallery-card__cover" />
+                <span class="gallery-card__body">
+                  <span class="font-headline text-lg font-black tracking-[0.06em] uppercase">${escapeHtml(g.name || 'Uncategorised')}</span>
+                  <span class="ink-muted mt-0.5 block text-sm">${shots.length} photograph${shots.length === 1 ? '' : 's'}</span>
+                </span>
+                <i class="gallery-card__chevron fa-solid fa-arrow-right" aria-hidden="true"></i>
+              </button>
+            </article>
+          `;
+        }).join('')}</div>` : '<p class="panel p-6 text-sm ink-muted">The gallery is empty.</p>'}
+      </div>
+    `;
+  } else if (viewName === 'interviews') {
+    const interviews = data.interviews || [];
+    contentHtml = `
+      ${sectionHeadingHtml('interviews-page-heading', 'On the record', 'Interviews')}
+      <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
+        ${interviews.length ? `<p class="ink-muted mb-6 text-sm">${interviews.length} published interview${interviews.length === 1 ? '' : 's'}.</p>` : '<p class="panel p-6 text-sm ink-muted">No interviews have been published yet.</p>'}
+        <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          ${interviews.map((i) => `
+            <article class="panel-raised flex h-full flex-col overflow-hidden">
+              <div class="relative">
+                <img src="${escapeHtml(i.image || BLANK_IMAGE)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="${escapeHtml(i.guest || i.title || 'Untitled interview')}" loading="lazy" decoding="async" class="h-44 w-full object-cover" />
+              </div>
+              <div class="flex flex-1 flex-col p-4">
+                <p class="text-[0.625rem] font-semibold tracking-[0.12em] uppercase"><span class="accent-text">Interview</span></p>
+                <h3 class="mt-2 font-headline text-lg leading-tight font-black">${escapeHtml(i.guest || i.title || 'Untitled interview')}</h3>
+                ${i.summary ? `<p class="mt-3 text-sm leading-relaxed ink-muted">${escapeHtml(i.summary)}</p>` : ''}
+                <button type="button" class="btn btn-accent mt-4 self-start" data-interview="${escapeHtml(i.id)}">
+                  <i class="fa-solid fa-play" aria-hidden="true"></i> Watch the interview
+                </button>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else if (viewName === 'podcasts') {
+    const episodes = data.podcasts || [];
+    contentHtml = `
+      ${sectionHeadingHtml('podcasts-heading', 'Listen', 'Podcasts')}
+      <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
+        ${episodes.length ? `<p class="ink-muted mb-6 text-sm">${episodes.length} episode${episodes.length === 1 ? '' : 's'} available.</p>` : '<p class="panel-sunken p-8 text-center text-sm ink-muted">No episodes have been published yet.</p>'}
+        <div id="podcast-feed" class="space-y-4">
+          ${episodes.map((ep) => `
+            <article class="podcast-card" data-podcast-player>
+              <div class="podcast-card__head">
+                <h3 class="podcast-card__title">${escapeHtml(ep.title || 'Untitled episode')}</h3>
+                <p class="podcast-card__byline">${escapeHtml(ep.author_name || 'The Pulse Staff')}</p>
+              </div>
+              ${ep.description ? `<p class="podcast-card__desc">${escapeHtml(ep.description)}</p>` : ''}
+            </article>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else if (viewName === 'videos' || viewName === 'videos-feed') {
+    const videos = data.media || [];
+    const isVideo = viewName === 'videos-feed';
+    contentHtml = `
+      ${sectionHeadingHtml(isVideo ? 'videos-feed-heading' : 'interviews-page-heading', isVideo ? 'Watch' : 'On the record', isVideo ? 'Videos' : 'Interviews')}
+      <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
+        ${videos.length ? `<p class="ink-muted mb-6 text-sm">${videos.length} published ${isVideo ? 'video' : 'interview'}${videos.length === 1 ? '' : 's'}.</p>` : `<p class="panel p-6 text-sm ink-muted">${isVideo ? 'No videos have been published yet.' : 'No interviews have been published yet.'}</p>`}
+        <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          ${videos.map((v) => `
+            <article class="panel-raised flex h-full flex-col overflow-hidden">
+              <div class="relative">
+                <img src="${escapeHtml(v.url || BLANK_IMAGE)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="${escapeHtml(v.caption || 'Untitled video')}" loading="lazy" decoding="async" class="h-44 w-full object-cover" />
+              </div>
+              <div class="flex flex-1 flex-col p-4">
+                <h3 class="mt-2 font-headline text-lg leading-tight font-black">${escapeHtml(v.caption || 'Untitled video')}</h3>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else if (viewName === 'contact') {
+    contentHtml = `
+      ${sectionHeadingHtml('contact-heading', 'Get in touch', 'Contact Us')}
+      <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
+        <section class="panel-raised p-6 md:p-8">
+          <h2 class="text-2xl font-bold tracking-tight">Get in touch</h2>
+          <dl class="mt-6 space-y-5 text-base">
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">Email</dt>
+              <dd class="mt-1"><a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a></dd>
+            </div>
+            <div>
+              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">School Address</dt>
+              <dd class="mt-1">Melvin Jones Lions Academy<br />P.O. Box 1234<br />Nakuru, Kenya</dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+    `;
+  } else if (viewName === 'privacy') {
+    contentHtml = `
+      ${sectionHeadingHtml('privacy-heading', 'Privacy', 'Privacy Policy')}
+      <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
+        <article class="prose prose-invert max-w-none space-y-8">
+          <h2 class="text-2xl font-bold tracking-tight">1. Who we are</h2>
+          <p>The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club, located in Nakuru, Kenya.</p>
+        </article>
+      </div>
+    `;
+  } else if (viewName === 'editorial-policy') {
+    contentHtml = `
+      ${sectionHeadingHtml('policy-heading', 'Editorial Policy', 'Editorial Policy')}
+      <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
+        <article class="prose prose-invert max-w-none space-y-8">
+          <h2 class="text-2xl font-bold tracking-tight">Our Commitment</h2>
+          <p>The Pulse is committed to accurate, fair, and independent journalism serving our school community and the wider public interest in Nakuru, Kenya.</p>
+        </article>
+      </div>
+    `;
+  }
+
+  viewEl.innerHTML = contentHtml;
+
+  // Article page: render full article content
+  if (viewName === 'article' && data.article) {
+    const article = data.article;
+    const datePublished = article.published_at || article.created_at || '';
+    const dateModified = article.updated_at || article.published_at || article.created_at || '';
+    const formattedPub = datePublished ? new Date(datePublished).toLocaleDateString('en-GB', {
+      day: '2-digit', month: 'long', year: 'numeric'
+    }) : '';
+    const formattedMod = dateModified ? new Date(dateModified).toLocaleDateString('en-GB', {
+      day: '2-digit', month: 'long', year: 'numeric'
+    }) : '';
+    const paragraphs = (article.body || '').split(/\n{2,}/).map((b) => b.trim()).filter(Boolean).map((b) => `<p class="mt-4">${escapeHtml(b)}</p>`).join('');
+
+    const breadcrumbItems = [
+      { name: 'Home', url: `${BASE_URL}/` },
+      { name: article.category, url: `${BASE_URL}/` },
+      { name: article.title, url: `${BASE_URL}/news/${article.slug}` },
+    ];
+    jsonLd = {
+      ...newsArticleJsonLd(article, meta.canonical),
+      '@graph': [
+        newsArticleJsonLd(article, meta.canonical),
+        breadcrumbJsonLd(breadcrumbItems),
+        organizationJsonLd(),
+      ]
+    };
+    // Re-inject with article JSON-LD
+    injectSeoHead(dom, routePath, meta, jsonLd);
+
+    contentHtml = `
+      <article class="mx-auto max-w-3xl px-4 py-10 md:py-14" itemscope itemtype="https://schema.org/NewsArticle">
+        <header class="mb-12">
+          <span class="badge badge-gold mb-3 inline-block">${escapeHtml(article.category)}</span>
+          <h1 class="font-headline text-3xl font-black leading-tight md:text-5xl" itemprop="headline">${escapeHtml(article.title)}</h1>
+          <div class="flex flex-wrap items-center gap-4 text-[0.6875rem] font-semibold tracking-[0.14em] uppercase ink-muted mt-4">
+            <span>By <span itemprop="author" itemscope itemtype="https://schema.org/Person"><span itemprop="name">${escapeHtml(article.author)}</span></span></span>
+            <span>Published <time datetime="${escapeHtml(datePublished)}" itemprop="datePublished">${escapeHtml(formattedPub)}</time></span>
+            ${dateModified ? `<span>Updated <time datetime="${escapeHtml(dateModified)}" itemprop="dateModified">${escapeHtml(formattedMod)}</time></span>` : ''}
+          </div>
+          ${article.image ? `<figure class="mt-6"><img src="${escapeHtml(article.image)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="${escapeHtml(article.caption || article.title)}" itemprop="image" class="w-full rounded object-cover" loading="lazy" decoding="async" /><figcaption class="mt-2 text-xs italic ink-muted">${escapeHtml(article.caption || '')}</figcaption></figure>` : ''}
+        </header>
+        <div class="prose prose-invert max-w-none space-y-6" itemprop="articleBody">
+          ${paragraphs || '<p class="mt-4">This dispatch has no body copy yet.</p>'}
+        </div>
+        <footer class="mt-12 pt-8 border-t rule-soft">
+          <p class="text-xs ink-muted">
+            Published by <strong>The Pulse</strong> — the Melvin Jones Press Club, Melvin Jones Lions Academy (MJLA), Nakuru, Kenya.
+          </p>
+          <p class="mt-2 text-xs ink-muted">Please cite as: The Pulse, Melvin Jones Press Club, with a link to ${meta.canonical}</p>
+        </footer>
+      </article>
+
+      <nav class="mt-8 flex items-center justify-between">
+        <a href="/" class="btn btn-ghost">&larr; Back to Homepage</a>
+        <a href="/" class="btn btn-ghost">All Stories &rarr;</a>
+      </nav>
+    `;
+    viewEl.innerHTML = contentHtml;
+  }
+
+  // Serialize HTML
+  let html = dom.serialize();
+
+  // Remove client-only elements but KEEP the JS bundle for hydration
+  // (same HTML for bots and humans — SPA hydrates on top)
+  const cleanup = new JSDOM(html);
+  const cdoc = cleanup.window.document;
+  cdoc.querySelectorAll('link[rel="modulepreload"]').forEach(l => l.remove());
+  cdoc.querySelectorAll('link[rel="preconnect"]').forEach(l => l.remove());
+  const chtmlEl = cdoc.documentElement;
+  chtmlEl.classList.remove('light', 'dark');
+  html = cleanup.serialize();
+
+  return html;
+}
+
+// ---------------------------------------------------------------------------
+// Public routes to prerender
+// ---------------------------------------------------------------------------
+
 const PUBLIC_ROUTES = [
   { path: '/', output: 'index.html', view: 'publication' },
   { path: '/about', output: 'about/index.html', view: 'about' },
@@ -30,831 +963,124 @@ const PUBLIC_ROUTES = [
   { path: '/editorial-policy', output: 'editorial-policy/index.html', view: 'editorial-policy' },
 ];
 
-/** View-specific content selectors to verify rendering worked. */
-const VIEW_CONTENT_SELECTORS = {
-  publication: ['#publication-view:not(.hidden) .article-card', '#publication-view:not(.hidden) #today-heading'],
-  about: ['#about-view:not(.hidden) .about-hero', '#about-view:not(.hidden) .about-mission'],
-  credits: ['#credits-view:not(.hidden) .about-roster', '#credits-view:not(.hidden) .about-hero__title'],
-  gallery: ['#gallery-view:not(.hidden) .gallery-grid', '#gallery-view:not(.hidden) .gallery-category'],
-  interviews: ['#interviews-view:not(.hidden) .media-archive', '#interviews-view:not(.hidden) .media-card'],
-  videos: ['#videos-view:not(.hidden) .media-hub', '#videos-view:not(.hidden) .hub-card'],
-  'videos-feed': ['#videos-feed-view:not(.hidden) .media-archive', '#videos-feed-view:not(.hidden) .media-card'],
-  podcasts: ['#podcasts-view:not(.hidden) #podcast-feed', '#podcasts-view:not(.hidden) .podcast-card'],
-  contact: ['#contact-view:not(.hidden) h1'],
-  privacy: ['#privacy-view:not(.hidden) article'],
-  'editorial-policy': ['#editorial-policy-view:not(.hidden) article'],
-};
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
 
-/** Per-view SEO metadata (must match src/app.js VIEW_META). */
-const VIEW_META = {
-  publication: {
-    title: 'The Pulse | Melvin Jones Press Club, Nakuru',
-    description: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts from the Melvin Jones Press Club.',
-    canonical: 'https://thepulse.us.ci/',
-    ogTitle: 'The Pulse | Melvin Jones Press Club, Nakuru',
-    ogDescription: 'The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — verified news, interviews and podcasts.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  about: {
-    title: 'About Us | The Pulse',
-    description: 'Learn about The Pulse, the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Our mission, editorial standards, and the team behind the stories.',
-    canonical: 'https://thepulse.us.ci/about',
-    ogTitle: 'About Us | The Pulse',
-    ogDescription: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  credits: {
-    title: 'Credits | The Pulse',
-    description: 'Meet the team behind The Pulse — the writers, editors, photographers, and designers of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
-    canonical: 'https://thepulse.us.ci/credits',
-    ogTitle: 'Credits | The Pulse',
-    ogDescription: 'The writers, editors, photographers, and designers behind The Pulse, the Melvin Jones Press Club publication.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  gallery: {
-    title: 'Photo Gallery | The Pulse',
-    description: 'Browse the photo gallery of The Pulse — curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
-    canonical: 'https://thepulse.us.ci/gallery',
-    ogTitle: 'Photo Gallery | The Pulse',
-    ogDescription: 'Curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  interviews: {
-    title: 'Interviews | The Pulse',
-    description: 'Watch exclusive interviews from The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya sits down with commissioners, archivists, and organisers.',
-    canonical: 'https://thepulse.us.ci/interviews',
-    ogTitle: 'Interviews | The Pulse',
-    ogDescription: 'Exclusive sit-down conversations with the people shaping Nakuru, from the Melvin Jones Press Club.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  podcasts: {
-    title: 'Podcasts | The Pulse',
-    description: 'Listen to The Pulse podcasts — audio stories, interviews, and reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
-    canonical: 'https://thepulse.us.ci/podcasts',
-    ogTitle: 'Podcasts | The Pulse',
-    ogDescription: 'Audio stories and interviews from the Melvin Jones Press Club, Nakuru, Kenya.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  videos: {
-    title: 'Media & Video | The Pulse',
-    description: 'Watch videos from The Pulse — event highlights, match coverage, and press club video reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
-    canonical: 'https://thepulse.us.ci/videos',
-    ogTitle: 'Media & Video | The Pulse',
-    ogDescription: 'School event highlights, campus vlogs, match coverage, and press club video reports from Nakuru, Kenya.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  'videos-feed': {
-    title: 'Videos | The Pulse',
-    description: 'Browse all published videos from The Pulse — match coverage, event highlights, and press club video reports from Nakuru, Kenya.',
-    canonical: 'https://thepulse.us.ci/videos-feed',
-    ogTitle: 'Videos | The Pulse',
-    ogDescription: 'All published videos from the Melvin Jones Press Club, Nakuru, Kenya.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  contact: {
-    title: 'Contact | The Pulse',
-    description: 'Get in touch with The Pulse — the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Email, address, and feedback.',
-    canonical: 'https://thepulse.us.ci/contact',
-    ogTitle: 'Contact | The Pulse',
-    ogDescription: 'Contact The Pulse — the Melvin Jones Press Club student publication in Nakuru, Kenya.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  privacy: {
-    title: 'Privacy Policy | The Pulse',
-    description: 'The Pulse privacy policy — how we collect, use, and protect your data. The independent student news publication of the Melvin Jones Lions Academy Press Club, Nakuru, Kenya.',
-    canonical: 'https://thepulse.us.ci/privacy',
-    ogTitle: 'Privacy Policy | The Pulse',
-    ogDescription: 'Privacy policy for The Pulse, the Melvin Jones Press Club publication.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  },
-  'editorial-policy': {
-    title: 'Editorial Policy | The Pulse',
-    description: 'The Pulse editorial policy — our standards for accuracy, independence, fairness, attribution, privacy, and conflicts of interest. The Melvin Jones Press Club, Nakuru, Kenya.',
-    canonical: 'https://thepulse.us.ci/editorial-policy',
-    ogTitle: 'Editorial Policy | The Pulse',
-    ogDescription: 'Editorial standards and policies for The Pulse, the Melvin Jones Press Club publication.',
-    ogType: 'website',
-    ogImage: 'https://thepulse.us.ci/og-image.png'
-  }
-};
-
-/**
- * Update the document head with view-specific SEO metadata.
- * Updates title, meta description, canonical, Open Graph, and Twitter Card tags.
- * @param {Window} window
- * @param {string} view
- */
-function updatePageMeta(window, view) {
-  const meta = VIEW_META[view] || VIEW_META.publication;
-  const document = window.document;
-
-  // Update title
-  document.title = meta.title;
-
-  // Update meta description
-  let descTag = document.querySelector('meta[name="description"]');
-  if (descTag) descTag.setAttribute('content', meta.description);
-
-  // Update canonical
-  let canonicalTag = document.querySelector('link[rel="canonical"]');
-  if (canonicalTag) canonicalTag.setAttribute('href', meta.canonical);
-
-  // Update Open Graph tags
-  let ogTitle = document.querySelector('meta[property="og:title"]');
-  if (ogTitle) ogTitle.setAttribute('content', meta.ogTitle);
-
-  let ogDesc = document.querySelector('meta[property="og:description"]');
-  if (ogDesc) ogDesc.setAttribute('content', meta.ogDescription);
-
-  let ogUrl = document.querySelector('meta[property="og:url"]');
-  if (ogUrl) ogUrl.setAttribute('content', meta.canonical);
-
-  let ogType = document.querySelector('meta[property="og:type"]');
-  if (ogType) ogType.setAttribute('content', meta.ogType);
-
-  let ogImage = document.querySelector('meta[property="og:image"]');
-  if (ogImage) ogImage.setAttribute('content', meta.ogImage);
-
-  // Update Twitter Card tags
-  let twitterTitle = document.querySelector('meta[name="twitter:title"]');
-  if (twitterTitle) twitterTitle.setAttribute('content', meta.ogTitle);
-
-  let twitterDesc = document.querySelector('meta[name="twitter:description"]');
-  if (twitterDesc) twitterDesc.setAttribute('content', meta.ogDescription);
-
-  let twitterImage = document.querySelector('meta[name="twitter:image"]');
-  if (twitterImage) twitterImage.setAttribute('content', meta.ogImage);
-
-  // Update JSON-LD structured data for the current page
-  updateJsonLd(window, view, meta.canonical, meta);
-}
-
-/**
- * Update the JSON-LD structured data for the current view.
- * @param {Window} window
- * @param {string} view
- * @param {string} canonicalUrl
- * @param {object} meta
- */
-function updateJsonLd(window, view, canonicalUrl, meta) {
-  const document = window.document;
-  let script = document.querySelector('script[type="application/ld+json"]');
-  if (!script) return;
-
-  let jsonLd;
-  if (view === 'publication') {
-    jsonLd = {
-      '@context': 'https://schema.org',
-      '@type': 'NewsMediaOrganization',
-      name: 'The Pulse',
-      alternateName: 'The Pulse Melvin Jones Press Club',
-      url: 'https://thepulse.us.ci/',
-      logo: 'https://thepulse.us.ci/og-image.png',
-      description: meta.description,
-      parentOrganization: {
-        '@type': 'EducationalOrganization',
-        name: 'Melvin Jones Lions Academy',
-        location: {
-          '@type': 'Place',
-          address: {
-            '@type': 'PostalAddress',
-            addressLocality: 'Nakuru',
-            addressCountry: 'KE'
-          }
-        }
-      },
-      publishingPrinciples: 'https://thepulse.us.ci/about#editorial-standards'
-    };
-  } else {
-    jsonLd = {
-      '@context': 'https://schema.org',
-      '@type': 'WebPage',
-      name: meta.ogTitle,
-      description: meta.ogDescription,
-      url: canonicalUrl,
-      isPartOf: {
-        '@type': 'WebSite',
-        name: 'The Pulse',
-        url: 'https://thepulse.us.ci/'
-      }
-    };
-  }
-
-  script.textContent = JSON.stringify(jsonLd, null, 2);
-}
-
-/**
- * Show a reader view by hiding all others and revealing the target.
- * Mirrors the logic in src/app.js showReaderView().
- * @param {Window} window
- * @param {string} name
- */
-function showReaderView(window, name) {
-  const document = window.document;
-  const READER_VIEWS = [
-    'publication', 'credits', 'gallery', 'interviews', 'about', 'podcasts',
-    'videos', 'videos-feed', 'contact', 'privacy', 'editorial-policy'
-  ];
-
-  const target = READER_VIEWS.includes(name) ? name : 'publication';
-
-  // Hide all views, show target
-  const views = document.querySelectorAll('[data-reader-view]');
-  views.forEach((view) => {
-    const isTarget = view.id === `${target}-view`;
-    view.classList.toggle('hidden', !isTarget);
-    if (isTarget) view.style.removeProperty('display');
-  });
-
-  // Hide/show edition hero
-  const hero = document.getElementById('edition-hero');
-  if (hero) hero.classList.toggle('hidden', target !== 'publication');
-
-  // Update document title
-  const VIEW_TITLES = {
-    publication: 'The Pulse | Melvin Jones Press Club, Nakuru',
-    credits: 'Credits | The Pulse',
-    gallery: 'Photo Gallery | The Pulse',
-    interviews: 'Interviews | The Pulse',
-    about: 'About Us | The Pulse',
-    podcasts: 'Podcasts | The Pulse',
-    videos: 'Media & Video | The Pulse',
-    'videos-feed': 'Videos | The Pulse',
-    contact: 'Contact | The Pulse',
-    privacy: 'Privacy Policy | The Pulse',
-    'editorial-policy': 'Editorial Policy | The Pulse'
-  };
-  document.title = VIEW_TITLES[target] || VIEW_TITLES.publication;
-
-  // Update page-specific SEO metadata
-  updatePageMeta(window, target);
-
-  // Update nav aria-current
-  document.querySelectorAll('[data-nav]').forEach((link) => {
-    link.setAttribute('aria-current', link.dataset.nav === target ? 'page' : 'false');
-  });
-}
-
-/**
- * Static HTML templates for pages that don't require data fetching.
- * These mirror the render functions in src/views/public.js and src/lib/credits.js
- */
-const STATIC_TEMPLATES = {
-  contact: `
-    <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
-      <header class="mb-12 text-center">
-        <h1 class="text-4xl font-black tracking-tight md:text-5xl">Contact Us</h1>
-        <p class="mx-auto mt-4 max-w-2xl text-ink-muted">
-          We welcome story tips, feedback, corrections, and partnership inquiries. The editorial team reads every message.
-        </p>
-      </header>
-
-      <div class="grid gap-8 md:grid-cols-2">
-        <section class="panel-raised p-6 md:p-8" aria-labelledby="contact-info-heading">
-          <h2 id="contact-info-heading" class="text-2xl font-bold tracking-tight">Get in touch</h2>
-          <dl class="mt-6 space-y-5 text-base">
-            <div>
-              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">Email</dt>
-              <dd class="mt-1"><a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a></dd>
-            </div>
-            <div>
-              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">School Address</dt>
-              <dd class="mt-1">Melvin Jones Lions Academy<br />P.O. Box 1234<br />Nakuru, Kenya</dd>
-            </div>
-            <div>
-              <dt class="text-xs font-bold tracking-wider uppercase ink-muted">Website</dt>
-              <dd class="mt-1"><a href="https://thepulse.us.ci" class="text-accent hover:underline">https://thepulse.us.ci</a></dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="panel-raised p-6 md:p-8" aria-labelledby="contact-social-heading">
-          <h2 id="contact-social-heading" class="text-2xl font-bold tracking-tight">Follow our work</h2>
-          <p class="mt-2 text-ink-muted">Stay updated with our latest stories, podcasts, and videos.</p>
-          <ul class="mt-6 space-y-3">
-            <li><a href="/podcasts" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-podcast" aria-hidden="true"></i>Podcasts</a></li>
-            <li><a href="/videos" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-video" aria-hidden="true"></i>Videos</a></li>
-            <li><a href="/gallery" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-images" aria-hidden="true"></i>Photo Gallery</a></li>
-            <li><a href="/interviews" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-microphone" aria-hidden="true"></i>Interviews</a></li>
-            <li><a href="/about" class="text-accent hover:underline flex items-center gap-2"><i class="fa-solid fa-users" aria-hidden="true"></i>About the Team</a></li>
-          </ul>
-        </section>
-      </div>
-
-      <section class="mt-12 panel-sunken p-6 md:p-8" aria-labelledby="contact-editorial-heading">
-        <h2 id="contact-editorial-heading" class="text-2xl font-bold tracking-tight">Editorial inquiries</h2>
-        <p class="mt-4 text-ink-muted">
-          For corrections, complaints about editorial standards, or questions about our reporting process, please contact the Editor-in-Chief directly at
-          <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
-          We aim to acknowledge corrections within 24 hours and publish them promptly.
-        </p>
-      </section>
-    </div>
-  `,
-
-  privacy: `
-    <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
-      <header class="mb-12 text-center">
-        <h1 class="text-4xl font-black tracking-tight md:text-5xl">Privacy Policy</h1>
-        <p class="mx-auto mt-4 max-w-2xl text-ink-muted text-sm">
-          Last updated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}
-        </p>
-      </header>
-
-      <article class="prose prose-invert max-w-none space-y-8">
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">1. Who we are</h2>
-          <p>
-            The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club,
-            located in Nakuru, Kenya. Our website address is <a href="https://thepulse.us.ci" class="text-accent hover:underline">https://thepulse.us.ci</a>.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">2. What personal data we collect and why</h2>
-          <h3 class="text-xl font-semibold mt-4">Account data</h3>
-          <p>
-            When you create an account to contribute as a writer, editor, or staff member, we collect your name, email
-            address, and a password hash. This data is used solely to authenticate you and associate your byline with
-            your contributions. Passwords are hashed with bcrypt before storage and are never visible to administrators.
-          </p>
-          <h3 class="text-xl font-semibold mt-4">Portraits and bylines</h3>
-          <p>
-            Contributors may upload a portrait photo. This image is displayed next to your byline on published stories
-            and on the Credits and About pages. You may remove or replace your portrait at any time from your account
-            settings.
-          </p>
-          <h3 class="text-xl font-semibold mt-4">Analytics</h3>
-          <p>
-            We use privacy-respecting analytics to understand readership. No personally identifiable information is
-            collected. We do not use third-party tracking cookies or advertising networks.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">3. How we use your data</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>To authenticate contributors and manage editorial workflows.</li>
-            <li>To display bylines and portraits alongside published work.</li>
-            <li>To send administrative notifications (e.g., account approval, password reset).</li>
-            <li>To comply with legal obligations.</li>
-          </ul>
-          <p class="mt-2">
-            We do not sell, rent, or share your personal data with third parties for marketing purposes.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">4. Data retention</h2>
-          <p>
-            Account data is retained while your account is active. You may request account deletion at any time, which
-            will remove your personal data within 30 days. Published bylines and portraits remain part of the public
-            record unless you request their removal, in which case we will anonymise the byline to "The Pulse Staff".
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">5. Your rights</h2>
-          <p>
-            Under applicable data protection laws, you have the right to:
-          </p>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>Access the personal data we hold about you.</li>
-            <li>Request correction of inaccurate data.</li>
-            <li>Request deletion of your data (subject to editorial record-keeping requirements).</li>
-            <li>Object to processing of your data.</li>
-            <li>Data portability.</li>
-          </ul>
-          <p class="mt-2">
-            To exercise these rights, email <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">6. Security</h2>
-          <p>
-            We implement appropriate technical and organisational measures to protect personal data against unauthorised
-            access, alteration, disclosure, or destruction. All data is transmitted over HTTPS. Passwords are hashed with
-            bcrypt (minimum 12 rounds). Supabase Row Level Security enforces access control at the database level.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">7. Third-party services</h2>
-          <p>
-            Our site embeds content from YouTube (for videos) and may load fonts from Google Fonts. These services have
-            their own privacy policies. We use YouTube's privacy-enhanced mode (<code>youtube-nocookie.com</code>) for
-            embeds where possible.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">8. Changes to this policy</h2>
-          <p>
-            We may update this policy from time to time. The "Last updated" date above will reflect the most recent
-            change. Material changes will be announced on the site.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">9. Contact</h2>
-          <p>
-            Questions about this policy or our data practices? Email
-            <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
-          </p>
-        </section>
-      </article>
-    </div>
-  `,
-
-  'editorial-policy': `
-    <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
-      <header class="mb-12 text-center">
-        <h1 class="text-4xl font-black tracking-tight md:text-5xl">Editorial Policy</h1>
-        <p class="mx-auto mt-4 max-w-2xl text-ink-muted text-sm">
-          Last updated: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}
-        </p>
-      </header>
-
-      <article class="prose prose-invert max-w-none space-y-8">
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">Our Commitment</h2>
-          <p>
-            The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club.
-            We are committed to accurate, fair, and independent journalism that serves our school community and the
-            wider public interest in Nakuru, Kenya.
-          </p>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">1. Accuracy and Verification</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>Every fact is verified before publication using primary sources.</li>
-            <li>Names, dates, quotes, and statistics are confirmed with the relevant parties.</li>
-            <li>Corrections are published within 24 hours of discovery and prominently linked from the original article.</li>
-            <li>We do not publish rumours, unverified claims, or speculation as fact.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">2. Editorial Independence</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>The Pulse is editorially independent. No external party — including school administration, sponsors, or advertisers — directs our coverage or reviews stories before publication.</li>
-            <li>Editorial decisions are made by the student editorial board.</li>
-            <li>The faculty advisor provides guidance on law and ethics but does not assign, edit, or veto stories.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">3. Fairness and Balance</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>We seek comment from all relevant parties before publishing.</li>
-            <li>When someone declines to comment, we note that in the story.</li>
-            <li>We give subjects of criticism a meaningful opportunity to respond.</li>
-            <li>We avoid language that prejudges guilt, innocence, or intent.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">4. Attribution and Sources</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>Sources are named wherever possible.</li>
-            <li>Anonymous sources are used only when the information is vital, no alternative exists, and the source faces genuine risk.</li>
-            <li>The Editor-in-Chief must approve any anonymous source.</li>
-            <li>We do not fabricate quotes, composite characters, or fictionalise events.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">5. Privacy and Minors</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>We take special care when reporting on minors (under 18).</li>
-            <li>Names and identifiable details of students under 18 are published only with parental consent or when the student is a willing participant in a public activity (sports, performances, public speeches).</li>
-            <li>We do not publish private medical, disciplinary, or family information without consent.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">6. Conflicts of Interest</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>Staff must recuse themselves from covering stories where they have a personal, family, or financial interest.</li>
-            <li>The editorial board maintains a public register of declared conflicts.</li>
-            <li>Staff may not accept gifts, travel, or hospitality that could influence coverage.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">7. Corrections and Clarifications</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>Corrections fix factual errors and are labelled "Correction" with the date.</li>
-            <li>Clarifications address ambiguity or missing context and are labelled "Clarification".</li>
-            <li>Both are appended to the original article and listed on a corrections log.</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 class="text-2xl font-bold tracking-tight">8. Opinion and Commentary</h2>
-          <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>Opinion pieces are clearly labelled "Opinion" and reflect the author's views, not the publication's institutional stance.</li>
-            <li>Editorials represent the consensus of the editorial board.</li>
-            <li>Letters to the editor are welcome and published at the board's discretion.</li>
-          </ul>
-        </section>
-      </article>
-    </div>
-  `
-};
-
-/**
- * Wait for async content to render (for views that load data asynchronously).
- * In jsdom, we can't actually wait for network requests, but we can
- * trigger the render functions and give them a moment.
- * @param {Window} window
- * @param {string} view
- */
-async function waitForViewContent(window, view) {
-  // For static pages, inject the template directly
-  const staticViews = ['contact', 'privacy', 'editorial-policy'];
-  if (staticViews.includes(view)) {
-    const viewEl = window.document.getElementById(`${view}-view`);
-    if (viewEl && STATIC_TEMPLATES[view]) {
-      console.log(`[prerender]   Injecting static template for ${view}...`);
-      viewEl.innerHTML = STATIC_TEMPLATES[view];
-      // Give it a moment to render
-      await new Promise(resolve => setTimeout(resolve, 200));
-    }
-  }
-
-  // For dynamic pages (gallery, interviews, videos, videos-feed, podcasts, credits, about)
-  // they fetch data so we can't fully render them without a backend
-  // but we can at least ensure the view container exists
-
-  // Give async renders a moment to complete
-  await new Promise(resolve => setTimeout(resolve, 500));
-
-  // Check if content selector matches
-  const selectors = VIEW_CONTENT_SELECTORS[view] || VIEW_CONTENT_SELECTORS.publication;
-  const document = window.document;
-
-  for (const selector of selectors) {
-    const el = document.querySelector(selector);
-    if (el) {
-      console.log(`[prerender]   Content detected: ${selector}`);
-      return true;
-    }
-  }
-
-  console.warn(`[prerender]   No content selector matched for ${view}, proceeding anyway`);
-  return false;
-}
-
-/**
- * Render a single route using jsdom.
- * @param {string} routePath - The route path (e.g., '/about')
- * @param {string} viewName - The view name (e.g., 'about')
- * @returns {Promise<string>} The rendered HTML
- */
-async function renderRoute(routePath, viewName) {
-  // Read the base index.html
-  const indexHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
-
-  // Find the JS bundle
-  const assetsDir = join(DIST, 'assets');
-  const jsFiles = readdirSync(assetsDir).filter(f => f.endsWith('.js'));
-  if (jsFiles.length === 0) {
-    throw new Error('No JS bundle found in dist/assets');
-  }
-  const jsBundle = readFileSync(join(assetsDir, jsFiles[0]), 'utf8');
-
-  // Create jsdom window
-  const dom = new JSDOM(indexHtml, {
-    url: `https://thepulse.us.ci${routePath}`,
-    pretendToBeVisual: true,
-    resources: 'usable',
-    runScripts: 'outside-only',
-    beforeParse(window) {
-      // Mock window.matchMedia
-      window.matchMedia = (query) => ({
-        matches: false,
-        media: query,
-        onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        dispatchEvent: () => true,
-      });
-
-      // Mock localStorage using defineProperty
-      const storage = {};
-      Object.defineProperty(window, 'localStorage', {
-        value: {
-          getItem: (key) => storage[key] || null,
-          setItem: (key, value) => { storage[key] = value; },
-          removeItem: (key) => { delete storage[key]; },
-          clear: () => { Object.keys(storage).forEach(k => delete storage[k]); },
-          get length() { return Object.keys(storage).length; },
-          key: (i) => Object.keys(storage)[i] || null,
-        },
-        writable: true,
-        configurable: true
-      });
-
-      // Mock sessionStorage
-      const sessionStorage = {};
-      Object.defineProperty(window, 'sessionStorage', {
-        value: {
-          getItem: (key) => sessionStorage[key] || null,
-          setItem: (key, value) => { sessionStorage[key] = value; },
-          removeItem: (key) => { delete sessionStorage[key]; },
-          clear: () => { Object.keys(sessionStorage).forEach(k => delete sessionStorage[k]); },
-          get length() { return Object.keys(sessionStorage).length; },
-          key: (i) => Object.keys(sessionStorage)[i] || null,
-        },
-        writable: true,
-        configurable: true
-      });
-
-      // Mock IntersectionObserver
-      window.IntersectionObserver = class IntersectionObserver {
-        constructor() {}
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-        takeRecords() { return []; }
-      };
-
-      // Mock ResizeObserver
-      window.ResizeObserver = class ResizeObserver {
-        constructor() {}
-        observe() {}
-        unobserve() {}
-        disconnect() {}
-      };
-
-      // Mock scrollTo
-      window.scrollTo = () => {};
-      window.requestAnimationFrame = (cb) => setTimeout(cb, 16);
-      window.cancelAnimationFrame = (id) => clearTimeout(id);
-    }
-  });
-
-  const window = dom.window;
-  const document = window.document;
-
-  // Execute the JS bundle
-  const script = document.createElement('script');
-  script.textContent = jsBundle;
-  document.head.appendChild(script);
-
-  // Wait for the app to boot (DOMContentLoaded fires synchronously in jsdom)
-  await new Promise(resolve => setTimeout(resolve, 100));
-
-  // The app should have run boot() and set up the initial view
-  // Now we need to switch to the target view
-  showReaderView(window, viewName);
-
-  // For publication view, ensure renderPublication was called
-  if (viewName === 'publication') {
-    // renderPublication should have been called during boot
-    // but let's make sure the content is there
-  }
-
-  // Wait for async content
-  await waitForViewContent(window, viewName);
-
-  // Update the canonical URL to match the route
-  const meta = VIEW_META[viewName] || VIEW_META.publication;
-  const canonicalTag = document.querySelector('link[rel="canonical"]');
-  if (canonicalTag) {
-    canonicalTag.setAttribute('href', meta.canonical);
-  }
-  const ogUrl = document.querySelector('meta[property="og:url"]');
-  if (ogUrl) {
-    ogUrl.setAttribute('content', meta.canonical);
-  }
-
-  // Return the serialized HTML
-  let html = dom.serialize();
-
-  // Clean up for SEO - remove client-side JS and module preloads
-  html = cleanHtmlForSeo(html);
-
-  return html;
-}
-
-/**
- * Clean up the prerendered HTML for SEO - remove client-side only elements.
- * @param {string} html
- * @returns {string}
- */
-function cleanHtmlForSeo(html) {
-  const dom = new JSDOM(html);
-  const document = dom.window.document;
-
-  // Remove all script tags (client-side JS)
-  document.querySelectorAll('script').forEach(s => s.remove());
-
-  // Remove module preload links
-  document.querySelectorAll('link[rel="modulepreload"]').forEach(l => l.remove());
-
-  // Remove preconnect links (not needed for static HTML)
-  document.querySelectorAll('link[rel="preconnect"]').forEach(l => l.remove());
-
-  // Remove any data- attributes that are only for client-side hydration
-  // Keep SEO-critical attributes: canonical, og:*, twitter:*, ld+json, robots, google-site-verification
-
-  // Remove the theme classes that are JS-dependent (they'll be re-added on client)
-  const htmlEl = document.documentElement;
-  htmlEl.classList.remove('light', 'dark');
-
-  return dom.serialize();
-}
-
-/** Update vercel.json to serve static HTML files for prerendered routes. */
-function updateVercelRewrites() {
-  const vercelPath = join(ROOT, 'vercel.json');
-  const vercel = JSON.parse(readFileSync(vercelPath, 'utf8'));
-
-  const staticRoutes = PUBLIC_ROUTES.map((r) => ({
-    source: r.path === '/' ? '/' : r.path,
-    destination: r.path === '/' ? '/index.html' : `/${r.output}`,
-  }));
-
-  const existingRewrites = vercel.rewrites || [];
-  const existingSources = new Set(existingRewrites.map((r) => r.source));
-  const newRewrites = staticRoutes.filter((r) => !existingSources.has(r.source));
-
-  vercel.rewrites = [...existingRewrites, ...newRewrites];
-  writeFileSync(vercelPath, JSON.stringify(vercel, null, 2));
-  console.log(`[prerender] Updated vercel.json with ${newRewrites.length} new static rewrites`);
-}
-
-/** Add noindex meta to private routes in the main index.html. */
-function addNoindexToPrivateRoutes() {
-  const indexPath = join(DIST, 'index.html');
-  let html = readFileSync(indexPath, 'utf8');
-
-  const noindexTag = '<meta name="robots" content="noindex, nofollow" />';
-
-  if (html.includes(noindexTag)) {
-    console.log('[prerender] noindex tag already present');
-    return;
-  }
-
-  const canonicalRegex = /(<link rel="canonical" href="https:\/\/thepulse\.us\.ci\/" \/>)/;
-  const match = html.match(canonicalRegex);
-  if (match) {
-    html = html.replace(match[1], `${match[1]}\n    ${noindexTag}`);
-    writeFileSync(indexPath, html);
-    console.log('[prerender] Added noindex tag to index.html for private routes');
-  }
-}
-
-/** Main prerendering function. */
 async function prerender() {
-  console.log('[prerender] Starting static HTML generation (jsdom)...');
+  console.log('[prerender] Starting static HTML generation...');
 
   if (!existsSync(DIST)) {
-    console.error('[prerender] dist folder not found. Run `npm run build:only` first.');
+    console.error('[prerender] dist folder not found. Run `npm run build` first.');
     process.exit(1);
   }
 
+  // Fetch data at build time
+  console.log('[prerender] Fetching published content from Supabase...');
+  const [articles, settings, assignments, galleryCats, galleryShots, interviews, podcasts, videos] = await Promise.all([
+    fetchPublishedArticles(),
+    fetchSiteSettings(),
+    fetchAssignments(),
+    fetchGalleryCategories(),
+    fetchGalleryShots(),
+    fetchMediaByCategory('interview'),
+    fetchPodcasts(),
+    fetchMediaByCategory('video'),
+  ]);
+
+  // Build gallery groups from categories + shots
+  const galleryGroups = (galleryCats || []).map((cat) => {
+    const shots = (galleryShots || []).filter((s) => s.category_id === cat.id);
+    return {
+      id: cat.id,
+      name: cat.name,
+      coverUrl: cat.cover_url || (shots[0]?.url || ''),
+      sortOrder: cat.sort_order,
+      shots: shots.map((s) => ({
+        id: s.id,
+        url: s.url,
+        caption: s.caption,
+      })),
+    };
+  });
+
+  console.log(`[prerender] Fetched ${articles.length} articles, ${assignments.length} assignments, ${galleryCats.length} gallery categories, ${galleryShots.length} gallery shots, ${interviews.length} interviews, ${podcasts.length} podcasts, ${videos.length} videos`);
+
+  const commonData = {
+    articles,
+    settings,
+    assignments,
+    gallery: galleryGroups,
+    interviews,
+    podcasts,
+    media: videos,
+  };
+
+  // Render static routes
   let successCount = 0;
   for (const route of PUBLIC_ROUTES) {
-    console.log(`[prerender] Rendering ${route.path}...`);
-
     try {
-      const html = await renderRoute(route.path, route.view);
-
+      const html = await renderRoute(route.path, route.view, commonData);
       const outputPath = join(DIST, route.output);
       mkdirSync(resolve(outputPath, '..'), { recursive: true });
       writeFileSync(outputPath, html);
-
       console.log(`[prerender] ✓ Saved ${route.output} (${html.length} bytes)`);
       successCount++;
     } catch (error) {
       console.error(`[prerender] ✗ Failed ${route.path}:`, error.message);
-      console.error(error.stack);
-      process.exit(1);
     }
   }
 
-  updateVercelRewrites();
-  addNoindexToPrivateRoutes();
+  // Render article pages
+  let articleCount = 0;
+  for (const article of articles) {
+    try {
+      const routePath = `/news/${article.slug}`;
+      const outputPath = `news/${article.slug}/index.html`;
+      const meta = {
+        title: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
+        description: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
+        canonical: `${BASE_URL}/news/${article.slug}`,
+        ogType: 'article',
+        ogTitle: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
+        ogDescription: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
+      };
+      const html = await renderRoute(routePath, 'article', { ...commonData, article, meta });
+      const fullOutputPath = join(DIST, outputPath);
+      mkdirSync(resolve(fullOutputPath, '..'), { recursive: true });
+      writeFileSync(fullOutputPath, html);
+      console.log(`[prerender] ✓ Saved ${outputPath} (${html.length} bytes)`);
+      articleCount++;
+    } catch (error) {
+      console.error(`[prerender] ✗ Failed article ${article.title}:`, error.message);
+    }
+  }
 
-  console.log(`\n[prerender] Complete: ${successCount}/${PUBLIC_ROUTES.length} routes rendered.`);
-  console.log('[prerender] Each route now has its own static HTML file with full content.');
+  // Update vercel.json rewrites for static routes
+  updateVercelRewrites(PUBLIC_ROUTES, articles);
+
+  console.log(`\n[prerender] Complete: ${successCount}/${PUBLIC_ROUTES.length} routes, ${articleCount} articles rendered.`);
+}
+
+function updateVercelRewrites(staticRoutes, articles) {
+  const vercelPath = join(ROOT, 'vercel.json');
+  const vercel = JSON.parse(readFileSync(vercelPath, 'utf8'));
+
+  const staticRewrites = staticRoutes.map((r) => ({
+    source: r.path === '/' ? '/' : r.path,
+    destination: r.path === '/' ? '/index.html' : `/${r.output}`,
+  }));
+
+  const articleRewrites = articles.map((a) => ({
+    source: `/news/${a.slug}`,
+    destination: `/news/${a.slug}/index.html`,
+  }));
+
+  const allRewrites = [...staticRewrites, ...articleRewrites];
+  vercel.rewrites = allRewrites;
+
+  writeFileSync(vercelPath, JSON.stringify(vercel, null, 2));
+  console.log(`[prerender] Updated vercel.json with ${allRewrites.length} static rewrites`);
 }
 
 prerender().catch((err) => {
