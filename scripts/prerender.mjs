@@ -49,6 +49,7 @@ loadEnv();
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY || '';
+const REQUIRE_CONTENT = process.env.REQUIRE_CONTENT === 'true';
 const BASE_URL = 'https://thepulse.us.ci';
 
 const supabase = SUPABASE_URL && SUPABASE_ANON_KEY
@@ -56,7 +57,12 @@ const supabase = SUPABASE_URL && SUPABASE_ANON_KEY
   : null;
 
 if (!supabase) {
-  console.warn('[prerender] No Supabase credentials found. Generating static-only prerender (no article data).');
+  const msg = '[prerender] No Supabase credentials found (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY).';
+  if (REQUIRE_CONTENT) {
+    console.error(msg + ' REQUIRE_CONTENT=true — failing build.');
+    process.exit(1);
+  }
+  console.warn(msg + ' Generating static-only prerender (no article data).');
 }
 
 // ---------------------------------------------------------------------------
@@ -1004,7 +1010,8 @@ async function prerender() {
     };
   });
 
-  console.log(`[prerender] Fetched ${articles.length} articles, ${assignments.length} assignments, ${galleryCats.length} gallery categories, ${galleryShots.length} gallery shots, ${interviews.length} interviews, ${podcasts.length} podcasts, ${videos.length} videos`);
+  const totalGalleryItems = (galleryShots || []).length;
+  console.log(`[prerender] Content fetched: ${articles.length} articles, ${podcasts.length} podcasts, ${videos.length} videos, ${galleryCats.length} gallery categories (${totalGalleryItems} total gallery items), ${assignments.length} assignments`);
 
   const commonData = {
     articles,
@@ -1059,7 +1066,11 @@ async function prerender() {
   // Update vercel.json rewrites for static routes
   updateVercelRewrites(PUBLIC_ROUTES, articles);
 
-  console.log(`\n[prerender] Complete: ${successCount}/${PUBLIC_ROUTES.length} routes, ${articleCount} articles rendered.`);
+  console.log(`\n[prerender] Complete: ${successCount}/${PUBLIC_ROUTES.length} static routes, ${articleCount} articles rendered.`);
+  if (REQUIRE_CONTENT && successCount < PUBLIC_ROUTES.length) {
+    console.error('[prerender] REQUIRE_CONTENT=true but not all routes rendered successfully — failing build.');
+    process.exit(1);
+  }
 }
 
 function updateVercelRewrites(staticRoutes, articles) {
