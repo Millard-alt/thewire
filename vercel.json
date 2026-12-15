@@ -54,6 +54,18 @@
     {
       "source": "/editorial-policy",
       "destination": "/editorial-policy/index.html"
+    },
+    {
+      "source": "/melvin-jones-lions-academy-news",
+      "destination": "/melvin-jones-lions-academy-news/index.html"
+    },
+    {
+      "source": "/school-journalism-kenya",
+      "destination": "/school-journalism-kenya/index.html"
+    },
+    {
+      "source": "/student-news-nakuru",
+      "destination": "/student-news-nakuru/index.html"
     }
   ],
   "build": {

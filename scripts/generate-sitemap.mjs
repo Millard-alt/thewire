@@ -25,7 +25,7 @@ function loadEnv() {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith('#')) continue;
         const [key, ...rest] = trimmed.split('=');
-        if (key && rest.length) {
+        if (key && rest.length && process.env[key.trim()] === undefined) {
           process.env[key.trim()] = rest.join('=').trim().replace(/^["']|["']$/g, '');
         }
       }
@@ -79,12 +79,13 @@ async function fetchPublishedArticles() {
   try {
     const { data, error } = await supabase
       .from('articles')
-      .select('id, slug, published_at, updated_at')
+      .select('id, title, published_at, updated_at')
       .eq('status', 'Published')
       .order('published_at', { ascending: false });
 
     if (error) {
-      console.error('[generate-sitemap] Error fetching articles:', error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.error(`[generate-sitemap] Error fetching articles: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return [];
     }
 
@@ -95,11 +96,19 @@ async function fetchPublishedArticles() {
   }
 }
 
-/** Generate article URL from slug or ID. */
+/** Generate article URL from ID + slugified title (articles table has no slug column). */
+function slugify(title) {
+  return String(title || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function articleUrl(article) {
-  // Prefer slug if available, otherwise use ID
-  const identifier = article.slug || article.id;
-  return `${BASE_URL}/news/${identifier}`;
+  const slug = slugify(article.title);
+  return `${BASE_URL}/news/${article.id}-${slug}`;
 }
 
 /** Generate sitemap XML. */
@@ -149,7 +158,7 @@ async function main() {
   console.log(`[generate-sitemap] Found ${articles.length} published articles`);
 
   const sitemap = generateSitemap(articles);
-  const outputPath = resolve(ROOT, 'public', 'sitemap.xml');
+  const outputPath = resolve(ROOT, 'dist', 'sitemap.xml');
 
   writeFileSync(outputPath, sitemap, 'utf8');
   console.log(`[generate-sitemap] Sitemap written to ${outputPath}`);

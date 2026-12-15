@@ -36,7 +36,7 @@ function loadEnv() {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith('#')) continue;
         const [key, ...rest] = trimmed.split('=');
-        if (key && rest.length) {
+        if (key && rest.length && process.env[key.trim()] === undefined) {
           process.env[key.trim()] = rest.join('=').trim().replace(/^["']|["']$/g, '');
         }
       }
@@ -57,7 +57,7 @@ const supabase = SUPABASE_URL && SUPABASE_ANON_KEY
   : null;
 
 if (!supabase) {
-  const msg = '[prerender] No Supabase credentials found (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY).';
+  const msg = `[prerender] No Supabase client (VITE_SUPABASE_URL="${SUPABASE_URL ? '(set)' : '(empty)'}", VITE_SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY ? '(set)' : '(empty)'}").`;
   if (REQUIRE_CONTENT) {
     console.error(msg + ' REQUIRE_CONTENT=true — failing build.');
     process.exit(1);
@@ -90,12 +90,12 @@ async function fetchPublishedArticles() {
       .eq('status', 'Published')
       .order('published_at', { ascending: false });
     if (error) {
-      console.error('[prerender] Error fetching articles:', error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.error(`[prerender] Error fetching articles: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return [];
     }
     return (data || []).map((a) => ({
       ...a,
-      slug: a.slug || slugify(a.title) || a.id,
       image: a.image_url,
       date: a.published_at || a.created_at,
       authorPhotoUrl: a.author_photo_url,
@@ -115,7 +115,8 @@ async function fetchSiteSettings() {
       .eq('id', 1)
       .single();
     if (error) {
-      console.warn('[prerender] Could not fetch site_settings:', error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.warn(`[prerender] Could not fetch site_settings: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return null;
     }
     return data;
@@ -133,7 +134,8 @@ async function fetchAssignments() {
       .select('*')
       .order('created_at', { ascending: false });
     if (error) {
-      console.warn('[prerender] Could not fetch assignments:', error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.warn(`[prerender] Could not fetch assignments: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return [];
     }
     return data || [];
@@ -151,7 +153,8 @@ async function fetchGalleryCategories() {
       .select('*')
       .order('sort_order', { ascending: true, nullsFirst: false });
     if (error) {
-      console.warn('[prerender] Could not fetch gallery categories:', error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.warn(`[prerender] Could not fetch gallery categories: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return [];
     }
     return data || [];
@@ -170,7 +173,8 @@ async function fetchGalleryShots() {
       .eq('in_gallery', true)
       .order('gallery_order', { ascending: true, nullsFirst: false });
     if (error) {
-      console.warn('[prerender] Could not fetch gallery shots:', error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.warn(`[prerender] Could not fetch gallery shots: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return [];
     }
     return data || [];
@@ -189,7 +193,8 @@ async function fetchMediaByCategory(category) {
       .eq('category', category)
       .order('created_at', { ascending: false });
     if (error) {
-      console.warn(`[prerender] Could not fetch ${category} media:`, error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.warn(`[prerender] Could not fetch ${category} media: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return [];
     }
     return data || [];
@@ -208,7 +213,8 @@ async function fetchPodcasts() {
       .eq('status', 'approved')
       .order('created_at', { ascending: false });
     if (error) {
-      console.warn('[prerender] Could not fetch podcasts:', error.message);
+      const causeDetail = error.cause ? ` cause=${error.cause.code || error.cause.message || error.cause}` : '';
+      console.warn(`[prerender] Could not fetch podcasts: ${error.message}${causeDetail} host=${SUPABASE_URL}`);
       return [];
     }
     return data || [];
@@ -244,7 +250,7 @@ function imageFallbackAttr(blank) {
 }
 
 function articleCardHtml(article, { showBody = false, size = 'md' } = {}) {
-  const href = `/news/${article.slug}`;
+  const href = `/news/${article.id}-${slugify(article.title)}`;
   const image = article.image || BLANK_IMAGE;
   const date = article.date ? new Date(article.date).toLocaleDateString('en-GB', {
     day: '2-digit', month: 'short', year: 'numeric'
@@ -464,6 +470,30 @@ const ROUTE_META = {
     ogTitle: 'Editorial Policy | The Pulse, Melvin Jones Press Club, Nakuru',
     ogDescription: 'Editorial standards and policies for The Pulse, the Melvin Jones Press Club publication.',
   },
+  '/melvin-jones-lions-academy-news': {
+    title: 'Melvin Jones Lions Academy News | The Pulse, Nakuru',
+    description: 'News from Melvin Jones Lions Academy — campus dispatches, student journalism, and school community reporting from Nakuru, Kenya, by the Melvin Jones Press Club.',
+    canonical: `${BASE_URL}/melvin-jones-lions-academy-news`,
+    ogType: 'website',
+    ogTitle: 'Melvin Jones Lions Academy News | The Pulse, Nakuru',
+    ogDescription: 'Campus dispatches, student journalism, and school community reporting from Nakuru, Kenya.',
+  },
+  '/school-journalism-kenya': {
+    title: 'School Journalism in Kenya | The Pulse, Nakuru',
+    description: 'School journalism in Kenya — student-led reporting, press club news, and campus media from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    canonical: `${BASE_URL}/school-journalism-kenya`,
+    ogType: 'website',
+    ogTitle: 'School Journalism in Kenya | The Pulse, Nakuru',
+    ogDescription: 'Student-led reporting and campus media from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+  },
+  '/student-news-nakuru': {
+    title: 'Student News Nakuru | The Pulse, Melvin Jones Press Club',
+    description: 'Student news from Nakuru — campus dispatches and verified reporting by the Melvin Jones Lions Academy Press Club, Nakuru, Kenya.',
+    canonical: `${BASE_URL}/student-news-nakuru`,
+    ogType: 'website',
+    ogTitle: 'Student News Nakuru | The Pulse, Melvin Jones Press Club',
+    ogDescription: 'Campus dispatches and verified student reporting from Nakuru, Kenya.',
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -665,13 +695,13 @@ async function renderRoute(routePath, viewName, data) {
       ${todaysPick ? `
         <section id="today" aria-labelledby="today-heading" class="mb-12">
           <article class="grid items-center gap-6 md:grid-cols-5">
-            <a href="/news/${escapeHtml(todaysPick.slug)}" class="md:col-span-3 block overflow-hidden" tabindex="-1" aria-hidden="true">
+            <a href="/news/${escapeHtml(todaysPick.id)}-${slugify(todaysPick.title)}" class="md:col-span-3 block overflow-hidden" tabindex="-1" aria-hidden="true">
               <img src="${escapeHtml(todaysPick.image || BLANK_IMAGE)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="${escapeHtml(todaysPick.title)}" decoding="async" class="h-64 w-full object-cover md:h-96" />
             </a>
             <div class="md:col-span-2">
               <span class="badge badge-live">${escapeHtml(todaysPick.category)}</span>
               <h3 class="mt-3 font-headline text-2xl leading-tight font-black md:text-3xl">
-                <a href="/news/${escapeHtml(todaysPick.slug)}" class="text-link">${escapeHtml(todaysPick.title)}</a>
+                <a href="/news/${escapeHtml(todaysPick.id)}-${slugify(todaysPick.title)}" class="text-link">${escapeHtml(todaysPick.title)}</a>
               </h3>
               <p class="mt-2 text-[0.6875rem] ink-muted">By ${escapeHtml(todaysPick.author)}</p>
               <button type="button" class="btn btn-primary mt-4" data-read="${escapeHtml(todaysPick.id)}">
@@ -870,6 +900,30 @@ async function renderRoute(routePath, viewName, data) {
         </article>
       </div>
     `;
+  } else if (viewName === 'keyword') {
+    const keywordTitles = {
+      '/melvin-jones-lions-academy-news': 'Melvin Jones Lions Academy News',
+      '/school-journalism-kenya': 'School Journalism in Kenya',
+      '/student-news-nakuru': 'Student News Nakuru',
+    };
+    const keywordTitle = keywordTitles[routePath] || 'News';
+    contentHtml = `
+      ${sectionHeadingHtml('keyword-heading', 'Dispatches', keywordTitle)}
+      <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
+        <article class="prose prose-invert max-w-none space-y-8">
+          <h2 class="text-2xl font-bold tracking-tight">${escapeHtml(keywordTitle)}</h2>
+          <p>Read campus dispatches, student journalism, and verified reporting from ${escapeHtml(keywordTitle)} — published by the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.</p>
+          ${data.articles && data.articles.length ? `
+            <section class="mt-8">
+              ${sectionHeadingHtml('latest-articles-heading', 'Latest', 'Latest Articles')}
+              <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                ${data.articles.map((a) => articleCardHtml(a)).join('')}
+              </div>
+            </section>
+          ` : '<p class="panel p-6 text-sm ink-muted">No articles published yet.</p>'}
+        </article>
+      </div>
+    `;
   }
 
   viewEl.innerHTML = contentHtml;
@@ -890,7 +944,7 @@ async function renderRoute(routePath, viewName, data) {
     const breadcrumbItems = [
       { name: 'Home', url: `${BASE_URL}/` },
       { name: article.category, url: `${BASE_URL}/` },
-      { name: article.title, url: `${BASE_URL}/news/${article.slug}` },
+      { name: article.title, url: `${BASE_URL}/news/${article.id}-${slugify(article.title)}` },
     ];
     jsonLd = {
       ...newsArticleJsonLd(article, meta.canonical),
@@ -967,6 +1021,9 @@ const PUBLIC_ROUTES = [
   { path: '/contact', output: 'contact/index.html', view: 'contact' },
   { path: '/privacy', output: 'privacy/index.html', view: 'privacy' },
   { path: '/editorial-policy', output: 'editorial-policy/index.html', view: 'editorial-policy' },
+  { path: '/melvin-jones-lions-academy-news', output: 'melvin-jones-lions-academy-news/index.html', view: 'keyword' },
+  { path: '/school-journalism-kenya', output: 'school-journalism-kenya/index.html', view: 'keyword' },
+  { path: '/student-news-nakuru', output: 'student-news-nakuru/index.html', view: 'keyword' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1042,12 +1099,13 @@ async function prerender() {
   let articleCount = 0;
   for (const article of articles) {
     try {
-      const routePath = `/news/${article.slug}`;
-      const outputPath = `news/${article.slug}/index.html`;
+      const articleSlug = `${article.id}-${slugify(article.title)}`;
+      const routePath = `/news/${articleSlug}`;
+      const outputPath = `news/${articleSlug}/index.html`;
       const meta = {
         title: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
         description: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
-        canonical: `${BASE_URL}/news/${article.slug}`,
+        canonical: `${BASE_URL}/news/${articleSlug}`,
         ogType: 'article',
         ogTitle: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
         ogDescription: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
@@ -1061,6 +1119,12 @@ async function prerender() {
     } catch (error) {
       console.error(`[prerender] ✗ Failed article ${article.title}:`, error.message);
     }
+  }
+
+  // REQUIRE_CONTENT: fail if no articles fetched
+  if (REQUIRE_CONTENT && articles.length === 0) {
+    console.error('[prerender] REQUIRE_CONTENT=true but 0 articles fetched from Supabase — failing build.');
+    process.exit(1);
   }
 
   // Update vercel.json rewrites for static routes
@@ -1082,10 +1146,13 @@ function updateVercelRewrites(staticRoutes, articles) {
     destination: r.path === '/' ? '/index.html' : `/${r.output}`,
   }));
 
-  const articleRewrites = articles.map((a) => ({
-    source: `/news/${a.slug}`,
-    destination: `/news/${a.slug}/index.html`,
-  }));
+  const articleRewrites = articles.map((a) => {
+    const articleSlug = `${a.id}-${slugify(a.title)}`;
+    return {
+      source: `/news/${articleSlug}`,
+      destination: `/news/${articleSlug}/index.html`,
+    };
+  });
 
   const allRewrites = [...staticRewrites, ...articleRewrites];
   vercel.rewrites = allRewrites;
