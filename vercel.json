@@ -56,7 +56,6 @@
       "destination": "/editorial-policy/index.html"
     }
   ],
-  "notFound": "/404.html",
   "build": {
     "env": {
       "NODE_OPTIONS": "--max-old-space-size=4096",
