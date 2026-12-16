@@ -9,6 +9,8 @@ Disallow: /account
 Disallow: /owner-workspace
 Disallow: /settings
 Disallow: /api/
+Disallow: /draft/
+Disallow: /preview/
 
 # Allow all assets needed for rendering
 Allow: /assets/
@@ -21,7 +23,7 @@ Allow: /manifest.webmanifest
 Allow: /theme-boot.js
 Allow: /sw.js
 
-# AI crawlers — allow crawling and indexing of public content
+# Approved AI crawlers — allow crawling and indexing of public content
 User-agent: GPTBot
 Allow: /
 
@@ -31,19 +33,25 @@ Allow: /
 User-agent: Google-Extended
 Allow: /
 
-User-agent: anthropic-ai
+User-agent: PerplexityBot
 Allow: /
 
-User-agent: CCBot
+User-agent: ClaudeBot
 Allow: /
 
-User-agent: Amazonbot
+User-agent: Claude-SearchBot
 Allow: /
 
 User-agent: Applebot
 Allow: /
 
 User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: bingbot
 Allow: /
 
 # Absolute URL for the sitemap
