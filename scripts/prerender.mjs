@@ -1289,7 +1289,7 @@ async function prerender() {
     try {
       const articlePath = articleUrlPath(article);
       const routePath = articlePath;
-      const outputPath = `news/${articlePath.slice(1)}/index.html`;
+      const outputPath = articlePath.slice(1) + '/index.html';
       const meta = {
         title: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
         description: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
@@ -1302,6 +1302,12 @@ async function prerender() {
       const fullOutputPath = join(DIST, outputPath);
       mkdirSync(resolve(fullOutputPath, '..'), { recursive: true });
       writeFileSync(fullOutputPath, html);
+      // Verify the written file exists at the exact path homepage links,
+      // sitemap and canonical tag all use
+      if (!existsSync(fullOutputPath)) {
+        console.error(`[prerender] ✗ Article file not found after write: ${fullOutputPath}`);
+        throw new Error(`Article output path missing: ${outputPath}`);
+      }
       console.log(`[prerender] ✓ Saved ${outputPath} (${html.length} bytes)`);
       articleCount++;
       articlePaths.add(routePath);
@@ -1318,6 +1324,22 @@ async function prerender() {
     }
     if (articleCount < articles.length) {
       console.error(`[prerender] REQUIRE_CONTENT=true but only ${articleCount}/${articles.length} articles rendered — failing build.`);
+      process.exit(1);
+    }
+  }
+
+  // REQUIRE_CONTENT: final verification — every generated article file exists
+  // at the path homepage links, sitemap and canonical tag all use
+  if (REQUIRE_CONTENT) {
+    const missingArticles = [];
+    for (const articlePath of articlePaths) {
+      const expectedFile = join(DIST, articlePath.slice(1), 'index.html');
+      if (!existsSync(expectedFile)) {
+        missingArticles.push(articlePath);
+      }
+    }
+    if (missingArticles.length > 0) {
+      console.error(`[prerender] REQUIRE_CONTENT=true but these article files are missing: ${missingArticles.join(', ')}`);
       process.exit(1);
     }
   }
