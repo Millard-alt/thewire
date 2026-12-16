@@ -8,15 +8,20 @@
    Example: /news/across-the-world-7d7de1b8
    ========================================================================== */
 
-/** Slugify a title: lowercase, ASCII-only, hyphenated, max ~70 chars. */
+/** Slugify a title: lowercase, ASCII-only, hyphenated, max ~70 chars at a word boundary. */
 export function slugify(title) {
-  return String(title || '')
+  const slug = String(title || '')
     .toLowerCase()
     .trim()
     .replace(/[^\w\s-]/g, '')        // remove non-word chars except spaces/hyphens
     .replace(/[\s_-]+/g, '-')        // collapse whitespace/underscores to hyphen
-    .replace(/^-+|-+$/g, '')         // trim leading/trailing hyphens
-    .slice(0, 70);                   // cap at ~70 chars
+    .replace(/^-+|-+$/g, '');        // trim leading/trailing hyphens
+
+  if (slug.length <= 70) return slug;
+
+  // Cut at a whole-word boundary: find the last hyphen before position 70
+  const cutAt = slug.lastIndexOf('-', 70);
+  return cutAt > 0 ? slug.slice(0, cutAt) : slug.slice(0, 70);
 }
 
 /** First 8 characters of a UUID. */

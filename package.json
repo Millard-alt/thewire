@@ -9,7 +9,7 @@
   "description": "The Pulse - MJLA Press Club publication & newsroom panel.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/prerender.mjs && node scripts/generate-sitemap.mjs",
+    "build": "node --check scripts/prerender.mjs && node --check scripts/generate-sitemap.mjs && vite build && node scripts/prerender.mjs && node scripts/generate-sitemap.mjs",
     "build:only": "vite build",
     "prerender": "node scripts/prerender.mjs",
     "prerender:local": "vite build && npx playwright install chromium && node scripts/prerender-local.mjs",

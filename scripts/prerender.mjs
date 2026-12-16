@@ -101,6 +101,10 @@ function formatDateYMD(value) {
 // Data fetchers (published/public rows only, anon key)
 // ---------------------------------------------------------------------------
 
+function articleDate(a) {
+  return a.published_at || a.created_at || null;
+}
+
 async function fetchPublishedArticles() {
   if (!supabase) return [];
   try {
@@ -122,7 +126,7 @@ async function fetchPublishedArticles() {
     }));
   } catch (err) {
     console.error('[prerender] Unexpected error fetching articles:', err.message);
-    return [];
+    process.exit(1);
   }
 }
 
@@ -1312,7 +1316,8 @@ async function prerender() {
       console.log(`[prerender] ✓ Saved ${uuidOutputPath} (${uuidHtml.length} bytes) [UUID alias]`);
       articlePaths.add(`/news/${article.id}`);
     } catch (error) {
-      console.error(`[prerender] ✗ Failed article ${article.title}:`, error.message);
+      console.error(`[prerender] ✗ Unexpected error rendering article ${article.title}:`, error.message);
+      process.exit(1);
     }
   }
 
