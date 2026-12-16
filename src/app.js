@@ -68,6 +68,7 @@ import {
   portraitRequirementMet,
   portraitRequirementSatisfiable
 } from './lib/portrait.js';
+import { slugify, articleId8, articleUrlPath, articleIdFromPathSegment, articleUrl } from './lib/article-url.js';
 
 /* -------------------------------------------------------------------------- */
 /* Rendering                                                                  */
@@ -363,7 +364,7 @@ function updateJsonLd(view, canonicalUrl, meta) {
  * @param {object} article
  */
 function updateArticleMeta(article) {
-  const articleUrl = `https://thepulse.us.ci/news/${article.slug || article.id}`;
+  const articleUrl = articleUrl(article);
   const articleTitle = `${escapeHtml(article.title)} | The Pulse`;
   const articleDescription = escapeHtml((article.body || '').slice(0, 160)) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`;
   const articleImage = article.image ? `https://thepulse.us.ci${article.image.startsWith('/') ? '' : '/'}${article.image}` : 'https://thepulse.us.ci/og-image.png';
@@ -733,7 +734,7 @@ function initReaderNavigation() {
   document.addEventListener('wire:article-open', (event) => {
     const article = event.detail;
     if (!article) return;
-    const articleUrl = `/news/${article.slug || article.id}`;
+    const articleUrl = articleUrlPath(article);
     if (window.location.pathname !== articleUrl) {
       history.replaceState(null, '', articleUrl);
     }
@@ -741,15 +742,26 @@ function initReaderNavigation() {
   });
 
   // Handle article routes: if the pathname is /news/:slug, open that article
-  const articleSlug = parseArticlePath(window.location.pathname);
-  if (articleSlug && !window.location.hash) {
+  const articleSegment = parseArticlePath(window.location.pathname);
+  if (articleSegment && !window.location.hash) {
     // Defer until the store is hydrated
     const tryOpenArticle = () => {
-      const article = store.getArticle(articleSlug) || store.getState().articles.find(a => a.slug === articleSlug || a.id === articleSlug);
+      // Try to resolve the article: accept slug-id8 format or full UUID
+      const articleId = articleIdFromPathSegment(articleSegment);
+      let article = null;
+      if (articleId) {
+        // First try exact match on full UUID
+        article = store.getArticle(articleId) || store.getState().articles.find(a => a.id === articleId);
+        // If id8 prefix, match against article.id.slice(0,8)
+        if (!article && articleId.length === 8) {
+          article = store.getState().articles.find(a => a.id.slice(0, 8) === articleId);
+        }
+      }
       if (article) {
         openArticle(article.id);
-        // Update URL to clean article path
-        history.replaceState(null, '', `/news/${article.slug || article.id}`);
+        // Update URL to clean slug-id8 path
+        const cleanUrl = articleUrlPath(article);
+        history.replaceState(null, '', cleanUrl);
         updateArticleMeta(article);
       } else {
         // Article not loaded yet, retry after a short delay

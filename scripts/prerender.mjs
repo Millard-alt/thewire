@@ -18,6 +18,7 @@ import { resolve, join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { createClient } from '@supabase/supabase-js';
+import { slugify, articleId8, articleUrlPath, articleIdFromPathSegment } from '../src/lib/article-url.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -63,32 +64,6 @@ if (!supabase) {
     process.exit(1);
   }
   console.warn(msg + ' Generating static-only prerender (no article data).');
-}
-
-// ---------------------------------------------------------------------------
-// Slug generation (from article title — technical URL slug, not invented content)
-// ---------------------------------------------------------------------------
-function slugify(title) {
-  return String(title || '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')        // remove non-word chars except spaces/hyphens
-    .replace(/[\s_-]+/g, '-')        // collapse whitespace/underscores to hyphen
-    .replace(/^-+|-+$/g, '');        // trim leading/trailing hyphens
-}
-
-function articleId8(article) {
-  return (article.id || '').slice(0, 8);
-}
-
-function articleUrlPath(article) {
-  const slug = slugify(article.title);
-  const id8 = articleId8(article);
-  return `/news/${slug}-${id8}`;
-}
-
-function articleDate(a) {
-  return a.published_at || a.created_at || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -567,7 +542,7 @@ const ROUTE_META = {
 // Head injection (canonical, title, meta, og, twitter, json-ld)
 // ---------------------------------------------------------------------------
 
-function injectSeoHead(dom, path, meta, jsonLd, article) {
+function injectSeoHead(dom, path, meta, jsonLd, article, canonicalOverride) {
   const document = dom.window.document;
 
   // Title
@@ -578,15 +553,16 @@ function injectSeoHead(dom, path, meta, jsonLd, article) {
   const descEl = document.querySelector('meta[name="description"]');
   if (descEl) descEl.setAttribute('content', meta.description);
 
-  // Canonical
+  // Canonical — allow override (e.g. UUID-style URL page points to slug URL)
+  const effectiveCanonical = canonicalOverride || meta.canonical;
   const canonEl = document.querySelector('link[rel="canonical"]');
-  if (canonEl) canonEl.setAttribute('href', meta.canonical);
+  if (canonEl) canonEl.setAttribute('href', effectiveCanonical);
 
   // OG tags
   const ogTags = {
     'og:title': meta.ogTitle || meta.title,
     'og:description': meta.ogDescription || meta.description,
-    'og:url': meta.canonical,
+    'og:url': effectiveCanonical,
     'og:type': meta.ogType,
     'og:image': 'https://thepulse.us.ci/og-image.png',
     'og:image:width': '1200',
@@ -719,22 +695,25 @@ async function renderRoute(routePath, viewName, data) {
 
   const document = dom.window.document;
 
-  // Inject SEO head
-  const meta = ROUTE_META[routePath] || ROUTE_META['/'];
+  // Inject SEO head — use data.meta (passed from caller) if available,
+  // otherwise fall back to ROUTE_META. canonicalOverride lets a UUID-style
+  // URL page point its canonical tag at the slug URL.
+  const effectiveMeta = data.meta || ROUTE_META[routePath] || ROUTE_META['/'];
+  const canonicalOverride = data.canonicalOverride || null;
   let jsonLd = organizationJsonLd();
   if (viewName === 'article' && data.article) {
-    jsonLd = newsArticleJsonLd(data.article, meta.canonical);
+    jsonLd = newsArticleJsonLd(data.article, effectiveMeta.canonical);
   } else if (viewName !== 'publication') {
     jsonLd = {
       '@context': 'https://schema.org',
       '@type': 'WebPage',
-      name: meta.ogTitle,
-      description: meta.ogDescription,
-      url: meta.canonical,
+      name: effectiveMeta.ogTitle,
+      description: effectiveMeta.ogDescription,
+      url: effectiveMeta.canonical,
       isPartOf: { '@type': 'WebSite', name: 'The Pulse', url: `${BASE_URL}/` },
     };
   }
-  injectSeoHead(dom, routePath, meta, jsonLd);
+  injectSeoHead(dom, routePath, effectiveMeta, jsonLd, data.article, canonicalOverride);
 
   // Find the target view section
   const viewEl = document.getElementById(`${viewName}-view`);
@@ -1062,7 +1041,7 @@ async function renderRoute(routePath, viewName, data) {
       '@type': 'CollectionPage',
       name: keywordTitle,
       description: introText.slice(0, 200),
-      url: meta.canonical,
+      url: effectiveMeta.canonical,
       isPartOf: { '@type': 'WebSite', name: 'The Pulse', url: `${BASE_URL}/` },
       hasPart: {
         '@type': 'ItemList',
@@ -1099,7 +1078,7 @@ async function renderRoute(routePath, viewName, data) {
       };
     }
     // Re-inject SEO head with keyword JSON-LD
-    injectSeoHead(dom, routePath, meta, jsonLd);
+    injectSeoHead(dom, routePath, effectiveMeta, jsonLd);
   }
 
   viewEl.innerHTML = contentHtml;
@@ -1122,15 +1101,15 @@ async function renderRoute(routePath, viewName, data) {
       { name: article.title, url: `${BASE_URL}${articlePath}` },
     ];
     jsonLd = {
-      ...newsArticleJsonLd(article, meta.canonical),
+      ...newsArticleJsonLd(article, effectiveMeta.canonical),
       '@graph': [
-        newsArticleJsonLd(article, meta.canonical),
+        newsArticleJsonLd(article, effectiveMeta.canonical),
         breadcrumbJsonLd(breadcrumbItems),
         organizationJsonLd(),
       ]
     };
     // Re-inject with article JSON-LD
-    injectSeoHead(dom, routePath, meta, jsonLd, article);
+    injectSeoHead(dom, routePath, effectiveMeta, jsonLd, article, canonicalOverride);
 
     // Related stories: other published articles, excluding this one
     const related = (data.articles || []).filter((a) => a.id !== article.id).slice(0, 3);
@@ -1162,7 +1141,7 @@ async function renderRoute(routePath, viewName, data) {
           <p class="text-xs ink-muted">
             Published by <strong>The Pulse</strong> — the Melvin Jones Press Club, Melvin Jones Lions Academy (MJLA), Nakuru, Kenya.
           </p>
-          <p class="mt-2 text-xs ink-muted">Please cite as: The Pulse, Melvin Jones Press Club, with a link to ${meta.canonical}</p>
+          <p class="mt-2 text-xs ink-muted">Please cite as: The Pulse, Melvin Jones Press Club, with a link to ${effectiveMeta.canonical}</p>
         </footer>
       </article>
 
@@ -1204,6 +1183,7 @@ const PUBLIC_ROUTES = [
   { path: '/interviews', output: 'interviews/index.html', view: 'interviews' },
   { path: '/podcasts', output: 'podcasts/index.html', view: 'podcasts' },
   { path: '/videos', output: 'videos/index.html', view: 'videos' },
+  { path: '/videos-feed', output: 'videos-feed/index.html', view: 'videos-feed' },
   { path: '/assignments', output: 'assignments/index.html', view: 'publication' },
   { path: '/contact', output: 'contact/index.html', view: 'contact' },
   { path: '/privacy', output: 'privacy/index.html', view: 'privacy' },
@@ -1290,15 +1270,16 @@ async function prerender() {
       const articlePath = articleUrlPath(article);
       const routePath = articlePath;
       const outputPath = articlePath.slice(1) + '/index.html';
+      const slugCanonical = `${BASE_URL}${articlePath}`;
       const meta = {
         title: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
         description: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
-        canonical: `${BASE_URL}${articlePath}`,
+        canonical: slugCanonical,
         ogType: 'article',
         ogTitle: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
         ogDescription: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
       };
-      const html = await renderRoute(routePath, 'article', { ...commonData, article, meta });
+      const html = await renderRoute(routePath, 'article', { ...commonData, article, meta, canonicalOverride: slugCanonical });
       const fullOutputPath = join(DIST, outputPath);
       mkdirSync(resolve(fullOutputPath, '..'), { recursive: true });
       writeFileSync(fullOutputPath, html);
@@ -1311,6 +1292,25 @@ async function prerender() {
       console.log(`[prerender] ✓ Saved ${outputPath} (${html.length} bytes)`);
       articleCount++;
       articlePaths.add(routePath);
+
+      // ALSO write a UUID-style URL for backward compatibility and direct visits.
+      // This page has the same content but canonical points to the slug URL
+      // so search engines index only the slug URL.
+      const uuidOutputPath = `news/${article.id}/index.html`;
+      const uuidMeta = {
+        ...meta,
+        canonical: slugCanonical,
+      };
+      const uuidHtml = await renderRoute(routePath, 'article', { ...commonData, article, meta: uuidMeta, canonicalOverride: slugCanonical });
+      const uuidFullPath = join(DIST, uuidOutputPath);
+      mkdirSync(resolve(uuidFullPath, '..'), { recursive: true });
+      writeFileSync(uuidFullPath, uuidHtml);
+      if (!existsSync(uuidFullPath)) {
+        console.error(`[prerender] ✗ UUID article file not found after write: ${uuidFullPath}`);
+        throw new Error(`UUID article output path missing: ${uuidOutputPath}`);
+      }
+      console.log(`[prerender] ✓ Saved ${uuidOutputPath} (${uuidHtml.length} bytes) [UUID alias]`);
+      articlePaths.add(`/news/${article.id}`);
     } catch (error) {
       console.error(`[prerender] ✗ Failed article ${article.title}:`, error.message);
     }

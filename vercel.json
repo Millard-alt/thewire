@@ -36,6 +36,10 @@
       "destination": "/videos/index.html"
     },
     {
+      "source": "/videos-feed",
+      "destination": "/videos-feed/index.html"
+    },
+    {
       "source": "/news/:path*",
       "destination": "/news/:path*/index.html"
     },

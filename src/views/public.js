@@ -9,6 +9,7 @@
    ========================================================================== */
 
 import * as store from '../lib/store.js';
+import { articleUrlPath } from '../lib/article-url.js';
 import {
   escapeHtml,
   safeUrl,
@@ -1488,7 +1489,7 @@ export async function openArticle(id) {
   openDialog('article-modal');
 
   // Update URL and SEO metadata for the article
-  const articleUrl = `/news/${article.slug || article.id}`;
+  const articleUrl = articleUrlPath(article);
   if (window.location.pathname !== articleUrl) {
     history.replaceState(null, '', articleUrl);
   }

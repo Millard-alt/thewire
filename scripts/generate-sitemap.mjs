@@ -14,6 +14,7 @@ import {
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join } from 'node:path';
+import { slugify, articleId8, articleUrlPath } from '../src/lib/article-url.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -63,25 +64,6 @@ if (!supabase) {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function slugify(title) {
-  return String(title || '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/[\s_-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-function articleId8(article) {
-  return (article.id || '').slice(0, 8);
-}
-
-function articleUrlPath(article) {
-  const slug = slugify(article.title);
-  const id8 = articleId8(article);
-  return `/news/${slug}-${id8}`;
-}
 
 function formatDateYMD(value) {
   if (!value) return '';
