@@ -56,7 +56,8 @@ import {
   renderContactPage,
   renderPrivacyPage,
   renderEditorialPolicyPage,
-  initPublicInteractions
+  initPublicInteractions,
+  openArticle
 } from './views/public.js';
 
 import { initAuthModal, renderAuthSlot } from './views/auth.js';
@@ -746,26 +747,31 @@ function initReaderNavigation() {
   if (articleSegment && !window.location.hash) {
     // Defer until the store is hydrated
     const tryOpenArticle = () => {
-      // Try to resolve the article: accept slug-id8 format or full UUID
-      const articleId = articleIdFromPathSegment(articleSegment);
-      let article = null;
-      if (articleId) {
-        // First try exact match on full UUID
-        article = store.getArticle(articleId) || store.getState().articles.find(a => a.id === articleId);
-        // If id8 prefix, match against article.id.slice(0,8)
-        if (!article && articleId.length === 8) {
-          article = store.getState().articles.find(a => a.id.slice(0, 8) === articleId);
+      try {
+        // Try to resolve the article: accept slug-id8 format or full UUID
+        const articleId = articleIdFromPathSegment(articleSegment);
+        let article = null;
+        if (articleId) {
+          // First try exact match on full UUID
+          article = store.getArticle(articleId) || store.getState().articles.find(a => a.id === articleId);
+          // If id8 prefix, match against article.id.startsWith(id8)
+          if (!article && articleId.length === 8) {
+            article = store.getState().articles.find(a => a.id.startsWith(articleId));
+          }
         }
-      }
-      if (article) {
-        openArticle(article.id);
-        // Update URL to clean slug-id8 path
-        const cleanUrl = articleUrlPath(article);
-        history.replaceState(null, '', cleanUrl);
-        updateArticleMeta(article);
-      } else {
-        // Article not loaded yet, retry after a short delay
-        setTimeout(tryOpenArticle, 100);
+        if (article) {
+          openArticle(article.id);
+          // Update URL to clean slug-id8 path
+          const cleanUrl = articleUrlPath(article);
+          history.replaceState(null, '', cleanUrl);
+          updateArticleMeta(article);
+        } else {
+          // Article not loaded yet, retry after a short delay
+          setTimeout(tryOpenArticle, 100);
+        }
+      } catch (err) {
+        console.error('[app] Failed to open article from URL:', err.message);
+        // Don't crash startup - stay on current view, show article-not-found state
       }
     };
     tryOpenArticle();
@@ -956,6 +962,22 @@ export async function boot() {
       console.log('[app] no publishedEdition from server');
     }
   }
+
+  /* --- Delegated image error fallback (no inline onerror attributes) --- */
+  document.addEventListener('error', (event) => {
+    if (event.target.tagName === 'IMG') {
+      const img = event.target;
+      if (!img.dataset.fallbackHandled) {
+        img.dataset.fallbackHandled = '1';
+        img.src = '/logo.png';
+      }
+    }
+  }, true); // capture phase
+
+  /* Switch print stylesheet to all media after load (replaces inline onload) */
+  document.querySelectorAll('link[rel="stylesheet"][media="print"]').forEach((link) => {
+    link.addEventListener('load', () => { link.media = 'all'; }, { once: true });
+  });
 
   /* --- 2. Global dialog behaviour ---------------------------------------- */
   initDialogBehaviour();

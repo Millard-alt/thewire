@@ -294,7 +294,7 @@ function escapeHtml(unsafe) {
 }
 
 function imageFallbackAttr(blank) {
-  return blank ? `onerror="this.src='${blank}'"` : '';
+  return '';
 }
 
 function articleCardHtml(article, { showBody = true, size = 'md' } = {}) {
