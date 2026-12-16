@@ -116,6 +116,7 @@ const READER_VIEWS = [
   'interviews',
   'about',
   'podcasts',
+  'article',
   // The Media & Video hub, and the videos archive it links to. Both are
   // READER_VIEWS so the delegated [data-nav] handler claims them; a view missing
   // from this list renders but is not navigable, which is the failure mode
@@ -760,10 +761,16 @@ function initReaderNavigation() {
           }
         }
         if (article) {
-          openArticle(article.id);
+          // If we're already showing the article view (direct navigation), don't
+          // open a modal -- just update meta and URL so the address bar matches.
+          if (readerView !== 'article') {
+            openArticle(article.id);
+          }
           // Update URL to clean slug-id8 path
           const cleanUrl = articleUrlPath(article);
-          history.replaceState(null, '', cleanUrl);
+          if (window.location.pathname !== cleanUrl) {
+            history.replaceState(null, '', cleanUrl);
+          }
           updateArticleMeta(article);
         } else {
           // Article not loaded yet, retry after a short delay
