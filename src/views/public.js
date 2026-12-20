@@ -478,7 +478,13 @@ function injectSection(id, sectionHtml) {
   const wrapper = document.createElement('div');
   wrapper.innerHTML = sectionHtml.trim();
   const section = wrapper.firstElementChild;
-  el.innerHTML = section ? section.innerHTML : '';
+  if (section) {
+    // The prerender already paints section headings outside the section.
+    // Strip the heading wrapper from injected content so it is not duplicated.
+    const headingWrap = section.querySelector(':scope > .mb-5');
+    if (headingWrap) headingWrap.remove();
+    el.innerHTML = section.innerHTML;
+  }
 }
 
 /**
