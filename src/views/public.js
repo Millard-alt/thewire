@@ -10,6 +10,7 @@
 
 import * as store from '../lib/store.js';
 import { articleUrlPath } from '../lib/article-url.js';
+import { SITE_NAME } from '../lib/site-name.js';
 import {
   escapeHtml,
   safeUrl,
@@ -103,7 +104,7 @@ export function renderMasthead() {
     // a reader staring at "THE PULSE" while a crawler saw the full name -- the
     // heading and the masthead would disagree depending on who was looking.
     title.replaceChildren(
-      document.createTextNode(branding.title),
+      document.createTextNode(SITE_NAME),
       Object.assign(document.createElement('span'), {
         className:
           'mt-2 block text-[0.6rem] leading-tight font-bold tracking-[0.24em] md:text-[0.7rem]',
@@ -116,7 +117,7 @@ export function renderMasthead() {
   if (subtitle) subtitle.textContent = branding.subtitle;
 
   const foot = byId('masthead-foot');
-  if (foot) foot.textContent = branding.title;
+  if (foot) foot.textContent = SITE_NAME;
 
   const date = byId('masthead-date');
   if (date) date.textContent = formatEditionDate();
@@ -396,8 +397,99 @@ function statusBadge(status) {
 /* -------------------------------------------------------------------------- */
 
 /**
+ * Render the Today's Pick section as an HTML string (section wrapper included).
+ * Used both for the initial full-page render and for surgical in-place updates.
+ */
+function renderTodaysPickSection(todaysPick) {
+  return `
+    <!-- ================= TODAY'S PICK ================= -->
+    <section id="today" aria-labelledby="today-heading" class="mb-12">
+      ${sectionHeading('today-heading', 'The lead', "Today's Pick")}
+      ${renderTodaysPick(todaysPick)}
+    </section>
+  `;
+}
+
+/**
+ * Render the Latest Coverage section as an HTML string (section wrapper included).
+ */
+function renderLatestSection(published, lead, rest) {
+  return `
+    <!-- ================= LATEST COVERAGE ================= -->
+    <section id="latest" aria-labelledby="latest-heading" class="mb-12">
+      ${sectionHeading('latest-heading', 'Front page', 'Latest Coverage')}
+      ${
+        published.length
+          ? `<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              ${lead ? articleCard(lead, { showBody: true, size: 'lg' }) : ''}
+              ${rest.map((article) => articleCard(article)).join('')}
+            </div>`
+          : `<p class="panel p-6 text-sm ink-muted">The archive is empty. Publish a story from the Newsroom Panel to see it here.</p>`
+      }
+    </section>
+  `;
+}
+
+/**
+ * Render the Weekly Features section as an HTML string (section wrapper included).
+ * Returns '' when the weekly band is off.
+ */
+function renderWeeklySection(week, showThisWeek) {
+  if (showThisWeek === false) return '';
+  return `
+    <!-- ================= WEEKLY FEATURES ================= -->
+    <section id="weekly" aria-labelledby="weekly-heading" class="mb-12">
+      ${sectionHeading('weekly-heading', 'Curated by the owner', 'This Week In The Pulse')}
+      <div class="grid gap-6 md:grid-cols-3">
+        ${[
+          { label: 'Feature of the week', item: week.article },
+          { label: 'On the record', item: week.event },
+          { label: 'In pictures', item: week.picture }
+        ]
+          .map((entry) => renderWeeklySlot(entry))
+          .join('')}
+      </div>
+    </section>
+  `;
+}
+
+/**
+ * Render the Assignment Board section as an HTML string (section wrapper included).
+ */
+function renderAssignmentsSection(assignments) {
+  return `
+    <!-- ================= ASSIGNMENT BOARD ================= -->
+    <section id="assignments" aria-labelledby="assignments-heading" class="mb-12">
+      ${sectionHeading('assignments-heading', 'Open calls', 'Assignment Board')}
+      ${renderAssignmentBoard(assignments)}
+    </section>
+  `;
+}
+
+/**
+ * Replace the inner content of an existing section element from a full section
+ * HTML string (which includes the outer <section> tag). Used for surgical
+ * in-place updates: the section element stays in the DOM, only its children
+ * are replaced, so there is no full-view wipe and no flash.
+ */
+function injectSection(id, sectionHtml) {
+  const el = byId(id);
+  if (!el) return;
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = sectionHtml.trim();
+  const section = wrapper.firstElementChild;
+  el.innerHTML = section ? section.innerHTML : '';
+}
+
+/**
  * Paint the whole reader-facing page into #publication-view.
  * Called on boot and again after every store mutation.
+ *
+ * On the first render (no data-rendered), the whole view is painted at once.
+ * On every subsequent render (e.g. after store.refresh brought fresh Supabase
+ * data), each section is updated in place by id: #today, #latest, #weekly,
+ * #assignments. The intro paragraph and podcast strip are already mounted and
+ * are not touched.
  */
 export function renderPublication() {
   const view = byId('publication-view');
@@ -440,52 +532,49 @@ export function renderPublication() {
   const grid = published.filter((article) => article.id !== todaysPick?.id);
   const [lead, ...rest] = grid;
 
-view.innerHTML = `
-      ${renderPodcastStrip()}
+// Hydration: the prerender already painted this markup. Attach handlers,
+// don't wipe it. The next render (after store.refresh resolves) updates each
+// section in place instead of wiping the whole view.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log('[hydrate] publication-view hydrated from prerendered DOM');
+    setupPublicationClickHandlers(view);
+    fillPodcastStrip();
+    view.dataset.rendering = '0';
+    view.dataset.rendered = '1';
+    return;
+  }
 
-      <!-- ================= TODAY'S PICK ================= -->
-      <section id="today" aria-labelledby="today-heading" class="mb-12">
-        ${sectionHeading('today-heading', 'The lead', "Today's Pick")}
-        ${renderTodaysPick(todaysPick)}
-      </section>
-
-    <!-- ================= LATEST COVERAGE ================= -->
-    <section id="latest" aria-labelledby="latest-heading" class="mb-12">
-      ${sectionHeading('latest-heading', 'Front page', 'Latest Coverage')}
-      ${
-        published.length
-          ? `<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              ${lead ? articleCard(lead, { showBody: true, size: 'lg' }) : ''}
-              ${rest.map((article) => articleCard(article)).join('')}
-            </div>`
-          : `<p class="panel p-6 text-sm ink-muted">The archive is empty. Publish a story from the Newsroom Panel to see it here.</p>`
-      }
-    </section>
-
-    <!-- ================= WEEKLY FEATURES ================= -->
-    ${
-      showThisWeek !== false
-        ? `<section id="weekly" aria-labelledby="weekly-heading" class="mb-12">
-      ${sectionHeading('weekly-heading', 'Curated by the owner', 'This Week In The Pulse')}
-      <div class="grid gap-6 md:grid-cols-3">
-        ${[
-          { label: 'Feature of the week', item: week.article },
-          { label: 'On the record', item: week.event },
-          { label: 'In pictures', item: week.picture }
-        ]
-          .map((entry) => renderWeeklySlot(entry))
-          .join('')}
-      </div>
-    </section>`
-        : ''
-    }
-
-    <!-- ================= ASSIGNMENT BOARD ================= -->
-    <section id="assignments" aria-labelledby="assignments-heading" class="mb-12">
-      ${sectionHeading('assignments-heading', 'Open calls', 'Assignment Board')}
-      ${renderAssignmentBoard(assignments)}
-    </section>
+  const intro = `
+    <p class="mt-2 text-sm ink-muted text-center max-w-2xl mx-auto">
+      ${SITE_NAME} is the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.
+    </p>
   `;
+
+  if (view.dataset.rendered !== '1') {
+    // First non-prerendered render: paint the whole view at once.
+    view.innerHTML = `
+      ${renderPodcastStrip()}${intro}
+      ${renderTodaysPickSection(todaysPick)}
+      ${renderLatestSection(published, lead, rest)}
+      ${renderWeeklySection(week, showThisWeek)}
+      ${renderAssignmentsSection(assignments)}
+    `;
+  } else {
+    // Subsequent render (e.g. after store.refresh brought fresh data):
+    // update each section in place, no full-view wipe, no flash.
+    injectSection('today', renderTodaysPickSection(todaysPick));
+    injectSection('latest', renderLatestSection(published, lead, rest));
+    const weeklyEl = byId('weekly');
+    const weeklyHtml = renderWeeklySection(week, showThisWeek);
+    if (weeklyEl) {
+      if (weeklyHtml) weeklyEl.innerHTML = weeklyHtml.trim()
+        .replace(/^<\/?section[^>]*>\s*/, '')
+        .replace(/\s*<\/?section>\s*$/, '');
+      else weeklyEl.replaceChildren();
+    }
+    injectSection('assignments', renderAssignmentsSection(assignments));
+  }
 
   // The two "Weekly" nav links are static markup in index.html and do NOT come
   // back with the innerHTML above. Hide them when the band is off, or the nav
@@ -512,6 +601,15 @@ view.innerHTML = `
   // The markup was just replaced wholesale, so the "read the full dispatch"
   // buttons are new nodes - bind them with a single delegated listener on the
   // container instead of re-attaching on every render.
+  setupPublicationClickHandlers(view);
+}
+
+/**
+ * Attach delegated click handlers to an already-mounted publication view.
+ * Used both after innerHTML replacement and after prerender hydration, so the
+ * same listener logic works whether the DOM was just painted or pre-existed.
+ */
+function setupPublicationClickHandlers(view) {
   view.onclick = (event) => {
     const trigger = event.target.closest('[data-read]');
     if (trigger) openArticle(trigger.dataset.read);
@@ -711,6 +809,15 @@ export function renderGalleryPage() {
   const view = byId('gallery-view');
   if (!view) return;
 
+  // Hydration: the prerender already painted the category cards. Attach the
+  // delegated listener, don't wipe the markup.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log('[hydrate] gallery-view hydrated from prerendered DOM');
+    setupGalleryClickHandlers(view);
+    return;
+  }
+
   const group = openGalleryCategory
     ? store
         .listGalleryByCategory()
@@ -721,8 +828,14 @@ export function renderGalleryPage() {
     ? renderGalleryCategoryPage(group)
     : renderGalleryIndex();
 
-  // One delegated listener for the whole page: the markup is destroyed on every
-  // repaint, so per-card binding would be lost the moment the store changed.
+  setupGalleryClickHandlers(view);
+}
+
+/**
+ * Attach delegated click handlers to an already-mounted gallery view.
+ * Used both after innerHTML replacement and after prerender hydration.
+ */
+function setupGalleryClickHandlers(view) {
   view.onclick = (event) => {
     // The Back button is destroyed along with the category page, so focus has to
     // be moved deliberately -- otherwise it falls to <body> and the next Tab
@@ -995,6 +1108,15 @@ function renderMediaArchive(category) {
   const published = store.listPublishedMedia(category);
   const result = store.listPublishedMediaPage(category, mediaPages[pageKey]);
 
+  // Hydration: the prerender already painted the archive cards. Attach the
+  // delegated listener, don't wipe the markup.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log(`[hydrate] ${mountId} hydrated from prerendered DOM`);
+    setupMediaArchiveClickHandlers(view, category, result, mediaPages, pageKey);
+    return;
+  }
+
   /*
   Everything below reads `result.*`, NOT the raw page counter. The store
   clamps a stale or out-of-range page number (an Owner who deletes an entry from
@@ -1033,6 +1155,18 @@ function renderMediaArchive(category) {
     }
   `;
 
+  setupMediaArchiveClickHandlers(view, category, result, mediaPages, pageKey);
+}
+
+/**
+ * Attach delegated click handlers to an already-mounted media archive view.
+ * Used both after innerHTML replacement and after prerender hydration.
+ */
+function setupMediaArchiveClickHandlers(view, category, result, mediaPages, pageKey) {
+  const isVideo = category === 'video';
+  const emptyCopy = isVideo
+    ? 'No videos have been published yet. Match reports, event highlights and press club video reports appear here once the Owner has approved them.'
+    : 'No interviews have been published yet. The Pulse interviews commissioners, archivists and organisers on the record; recordings appear here once the Owner has approved them.';
   view.onclick = (event) => {
     const opener = event.target.closest('[data-interview]');
     if (opener) {
@@ -1043,8 +1177,6 @@ function renderMediaArchive(category) {
     const pager = event.target.closest('[data-interview-page]');
     if (pager) {
       const next = Number(pager.dataset.interviewPage);
-      // A disabled button is still clickable in some browsers, and a NaN here
-      // would silently reset the reader to page 1 without them asking for it.
       if (!Number.isInteger(next) || next < 1 || next > result.pageCount) return;
       mediaPages[pageKey] = next;
       renderMediaArchive(category);
@@ -1081,6 +1213,13 @@ export function renderVideosFeedPage() {
 export function renderVideosHub() {
   const view = byId('videos-view');
   if (!view) return;
+
+  // Hydration: the prerender already painted the hub cards. Don't wipe them.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log('[hydrate] videos-view hydrated from prerendered DOM');
+    return;
+  }
 
   const counts = store.countMediaByCategory();
   const interviews = counts.interview;
@@ -1498,6 +1637,59 @@ export async function openArticle(id) {
 }
 
 /**
+ * Render a full article into #article-view as the main page view (no modal,
+ * no homepage underneath). Used on direct URL visits to /news/:slug.
+ */
+export function renderArticleView(article) {
+  const view = byId('article-view');
+  if (!view || !article) return;
+
+  const image = safeUrl(article.image);
+  const extraPhotos = Array.isArray(article.extraImages)
+    ? article.extraImages.filter(Boolean)
+    : [];
+
+  const paragraphs = String(article.body || '')
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => `<p class="mt-4">${escapeHtml(block)}</p>`)
+    .join('');
+
+  view.innerHTML = `
+    <article class="mx-auto max-w-3xl px-4 py-10 md:py-14" itemscope itemtype="https://schema.org/NewsArticle">
+      <header class="mb-12">
+        <button type="button" class="ink-muted hover:text-accent text-sm mb-4 inline-flex items-center gap-2" onclick="window.history.back()" aria-label="Back to previous page">
+          <span>← Back</span>
+        </button>
+        ${
+          image
+            ? `<figure>
+              <img src="${escapeHtml(image)}" ${imageFallbackAttr(BLANK_IMAGE)} alt="${escapeHtml(captionText(article.caption))}" class="h-56 w-full object-cover md:h-72" />
+              ${
+                captionText(article.caption)
+                  ? `<figcaption class="surface-sunken px-5 py-2 text-xs italic ink-muted">${escapeHtml(captionText(article.caption))}</figcaption>`
+                  : ''
+              }
+            </figure>`
+            : ''
+        }
+        <div class="flex flex-wrap items-center gap-2 text-[0.625rem] font-semibold tracking-[0.14em] uppercase mt-4">
+          <span class="badge badge-gold">${escapeHtml(article.category)}</span>
+          <span class="ink-muted font-mono">${escapeHtml(article.date)}</span>
+        </div>
+        <h1 id="article-view-title" class="mt-3 font-headline text-3xl leading-tight font-black md:text-5xl" itemprop="headline">${escapeHtml(article.title)}</h1>
+        ${renderByline(article, {
+          cls: 'mt-2 text-xs font-semibold tracking-wide uppercase ink-muted'
+        })}
+      </header>
+      <div class="first-letter-cap mt-2">${paragraphs || '<p class="mt-4">This dispatch has no body copy yet.</p>'}</div>
+      ${renderArticlePhotoStrip(extraPhotos)}
+    </article>
+  `;
+}
+
+/**
  * The supporting photographs under a dispatch's body copy.
  *
  * Collapsed by default: a phone reader who opens a story to read it should not
@@ -1675,6 +1867,39 @@ export function formatClock(seconds) {
 export function renderPodcastsPage() {
   const view = byId('podcasts-view');
   if (!view) return;
+
+  // Hydration: the prerender already painted the episode cards. Don't wipe them;
+  // just kick off the async feed refresh to swap in any newly approved episodes.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log('[hydrate] podcasts-view hydrated from prerendered DOM');
+    const feed = byId('podcast-feed');
+    if (feed) {
+      listPodcasts()
+        .then((episodes) => {
+          if (!feed.isConnected) return;
+          if (!episodes.length) {
+            feed.innerHTML = `
+              <p class="panel-sunken p-8 text-center text-sm ink-muted">
+                <i class="fa-solid fa-microphone-lines mb-3 text-2xl" aria-hidden="true"></i><br />
+                No episodes have been published yet.
+              </p>`;
+            return;
+          }
+          feed.innerHTML = episodes.map(podcastCard).join('');
+          feed.querySelectorAll('[data-podcast-player]').forEach(wirePodcastPlayer);
+        })
+        .catch((error) => {
+          console.warn('[public] podcasts failed to load', error);
+          if (!feed.isConnected) return;
+          feed.innerHTML = `
+            <p class="panel-sunken p-8 text-center text-sm ink-muted">
+              The episodes could not be loaded just now. Please try again shortly.
+            </p>`;
+        });
+    }
+    return;
+  }
 
   view.innerHTML = `
     <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
@@ -2244,6 +2469,13 @@ export function renderContactPage() {
   const view = byId('contact-view');
   if (!view) return;
 
+  // Hydration: the prerender already painted this static page. Don't wipe it.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log('[hydrate] contact-view hydrated from prerendered DOM');
+    return;
+  }
+
   view.innerHTML = `
     <div class="mx-auto max-w-4xl px-4 py-10 md:py-14">
       <header class="mb-12 text-center">
@@ -2259,7 +2491,7 @@ export function renderContactPage() {
           <dl class="mt-6 space-y-5 text-base">
             <div>
               <dt class="text-xs font-bold tracking-wider uppercase ink-muted">Email</dt>
-              <dd class="mt-1"><a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a></dd>
+              <dd class="mt-1"><a href="mailto:melvinjonespressclub@gmail.com" class="text-accent hover:underline">melvinjonespressclub@gmail.com</a></dd>
             </div>
             <div>
               <dt class="text-xs font-bold tracking-wider uppercase ink-muted">School Address</dt>
@@ -2289,8 +2521,8 @@ export function renderContactPage() {
         <h2 id="contact-editorial-heading" class="text-2xl font-bold tracking-tight">Editorial inquiries</h2>
         <p class="mt-4 text-ink-muted">
           For corrections, complaints about editorial standards, or questions about our reporting process, please contact the Editor-in-Chief directly at
-          <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
-          We aim to acknowledge corrections within 24 hours and publish them promptly.
+          <a href="mailto:melvinjonespressclub@gmail.com" class="text-accent hover:underline">melvinjonespressclub@gmail.com</a>.
+          We aim to acknowledge corrections promptly and publish them as soon as they are confirmed.
         </p>
       </section>
     </div>
@@ -2303,6 +2535,13 @@ export function renderContactPage() {
 export function renderPrivacyPage() {
   const view = byId('privacy-view');
   if (!view) return;
+
+  // Hydration: the prerender already painted this static page. Don't wipe it.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log('[hydrate] privacy-view hydrated from prerendered DOM');
+    return;
+  }
 
   view.innerHTML = `
     <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
@@ -2317,7 +2556,7 @@ export function renderPrivacyPage() {
         <section>
           <h2 class="text-2xl font-bold tracking-tight">1. Who we are</h2>
           <p>
-            The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club,
+            ${SITE_NAME} is the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club,
             located in Nakuru, Kenya. Our website address is <a href="https://thepulse.us.ci" class="text-accent hover:underline">https://thepulse.us.ci</a>.
           </p>
         </section>
@@ -2378,7 +2617,7 @@ export function renderPrivacyPage() {
             <li>Data portability.</li>
           </ul>
           <p class="mt-2">
-            To exercise these rights, email <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
+            To exercise these rights, email <a href="mailto:melvinjonespressclub@gmail.com" class="text-accent hover:underline">melvinjonespressclub@gmail.com</a>.
           </p>
         </section>
 
@@ -2412,7 +2651,7 @@ export function renderPrivacyPage() {
           <h2 class="text-2xl font-bold tracking-tight">9. Contact</h2>
           <p>
             Questions about this policy or our data practices? Email
-            <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>.
+            <a href="mailto:melvinjonespressclub@gmail.com" class="text-accent hover:underline">melvinjonespressclub@gmail.com</a>.
           </p>
         </section>
       </article>
@@ -2427,6 +2666,13 @@ export function renderEditorialPolicyPage() {
   const view = byId('editorial-policy-view');
   if (!view) return;
 
+  // Hydration: the prerender already painted this static page. Don't wipe it.
+  if (view.dataset.prerendered === '1') {
+    delete view.dataset.prerendered;
+    console.log('[hydrate] editorial-policy-view hydrated from prerendered DOM');
+    return;
+  }
+
   view.innerHTML = `
     <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
       <header class="mb-12 text-center">
@@ -2440,8 +2686,8 @@ export function renderEditorialPolicyPage() {
         <section>
           <h2 class="text-2xl font-bold tracking-tight">Our Commitment</h2>
           <p>
-            The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club.
-            We are committed to accurate, fair, and independent journalism that serves our school community and the
+            ${SITE_NAME} is the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club.
+            We are committed to accurate, fair journalism that serves our school community and the
             wider public interest in Nakuru, Kenya.
           </p>
         </section>
@@ -2451,7 +2697,7 @@ export function renderEditorialPolicyPage() {
           <ul class="list-disc list-inside space-y-2 mt-2">
             <li>Every fact is verified before publication using primary sources.</li>
             <li>Names, dates, quotes, and statistics are confirmed with the relevant parties.</li>
-            <li>Corrections are published within 24 hours of discovery and prominently linked from the original article.</li>
+            <li>Corrections are published as errors are confirmed and prominently linked from the original article.</li>
             <li>We do not publish rumours, unverified claims, or speculation as fact.</li>
           </ul>
         </section>
@@ -2459,7 +2705,7 @@ export function renderEditorialPolicyPage() {
         <section>
           <h2 class="text-2xl font-bold tracking-tight">2. Editorial Independence</h2>
           <ul class="list-disc list-inside space-y-2 mt-2">
-            <li>The Pulse is editorially independent. No external party — including school administration, sponsors, or advertisers — directs our coverage or reviews stories before publication.</li>
+            <li>${SITE_NAME} is governed by the student editorial board. No external party — including school administration, sponsors, or advertisers — directs our coverage or reviews stories before publication.</li>
             <li>Editorial decisions are made by the student editorial board.</li>
             <li>The faculty advisor provides guidance on law and ethics but does not assign, edit, or veto stories.</li>
           </ul>
@@ -2535,7 +2781,7 @@ export function renderEditorialPolicyPage() {
           <h2 class="text-2xl font-bold tracking-tight">10. Complaints and Accountability</h2>
           <p>
             We take complaints seriously. If you believe we have breached these standards, email
-            <a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a>
+            <a href="mailto:melvinjonespressclub@gmail.com" class="text-accent hover:underline">melvinjonespressclub@gmail.com</a>
             with "Editorial Complaint" in the subject line. The editorial board will review and respond within 14 days.
           </p>
         </section>

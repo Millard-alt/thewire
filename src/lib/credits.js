@@ -415,6 +415,18 @@ function leadFlag(value) {
 export function renderAbout(mount) {
   if (!mount) return;
 
+  // Hydration: the prerender already painted the About page. Don't wipe it;
+  // just kick off the async roster load to refresh in place.
+  if (mount.dataset.prerendered === '1') {
+    delete mount.dataset.prerendered;
+    console.log('[hydrate] about-view hydrated from prerendered DOM');
+    loadAboutRoster().then((sections) => {
+      if (!mount.isConnected) return;
+      mount.innerHTML = aboutTemplate(sections);
+    });
+    return;
+  }
+
   loadAboutRoster().then((sections) => {
     // A re-render racing an earlier one would paint a roster the Owner has
     // already changed.
@@ -621,6 +633,23 @@ function aboutTemplate(sections) {
         </div>
       </header>
 
+      <section class="about-who-we-are" aria-labelledby="about-who-we-are-heading">
+        <h2 id="about-who-we-are-heading" class="about-mission__title">Who we are</h2>
+        <p class="about-mission__body">
+          The Pulse is led by our Club Coordinator, Jeremy Kibiro, who commissioned
+          this website. Our Patrons are Mrs Mercy Kamande and Mr George Ochieng',
+          both teachers at Melvin Jones Lions Academy. The website was originally
+          created by Millard Thiong'o and is run by the MJLA Press Club.
+        </p>
+        <p class="about-mission__body">
+          Melvin Jones Lions Academy is a combined school in Nakuru, Kenya, with
+          primary, junior and high school sections and O Level and A Level
+          programmes. The MJLA Press Club brings together about 70 students from
+          across the school to practise real journalism. This website launched on
+          26 September 2026.
+        </p>
+      </section>
+
       <section class="about-mission" aria-labelledby="about-mission-heading">
         <h2 id="about-mission-heading" class="about-mission__title">
           Our Mission & Vision
@@ -650,31 +679,24 @@ function aboutTemplate(sections) {
           <div class="about-school__card">
             <h3 class="about-school__sub">Melvin Jones Lions Academy</h3>
             <p class="about-school__body">
-              Melvin Jones Lions Academy (MJLA) is a premier educational institution
-              located in Nakuru, Kenya. Founded on the principles of service,
-              leadership, and academic excellence, the school nurtures students to
-              become compassionate leaders and critical thinkers.
-            </p>
-            <p class="about-school__body">
-              The academy serves students from early years through secondary
-              education, offering a rigorous curriculum that blends Kenyan national
-              standards with global perspectives. Our campus in Nakuru provides
-              modern facilities for academics, sports, arts, and student life.
+              Melvin Jones Lions Academy is a combined school in Nakuru, Kenya,
+              with primary, junior and high school sections and O Level and
+              A Level programmes.
             </p>
           </div>
           <div class="about-school__card">
             <h3 class="about-school__sub">The Press Club</h3>
             <p class="about-school__body">
               The Melvin Jones Press Club is the student-led journalism society of
-              MJLA. Established to give students a platform for expression,
-              investigation, and storytelling, the club operates with editorial
-              independence under the guidance of faculty advisors.
+              MJLA. The club brings together about 70 students from across the
+              school to practise real journalism. The Pulse is run by students
+              under teacher oversight.
             </p>
             <p class="about-school__body">
               Club members receive training in reporting, writing, photography,
               audio production, and media ethics. The club publishes <em>The Pulse</em>
               as its flagship publication, along with podcasts, video features, and
-              a photo gallery.
+              a photo gallery. This website launched on 26 September 2026.
             </p>
           </div>
         </div>
@@ -686,55 +708,46 @@ function aboutTemplate(sections) {
         </h2>
         <div class="about-standards__grid">
           <article class="about-standards__card">
-            <h3 class="about-standards__sub">Accuracy & Verification</h3>
+            <h3 class="about-standards__sub">Review process</h3>
             <p class="about-standards__body">
-              Every fact is verified before publication. We confirm names, dates,
-              quotes, and statistics with primary sources. Corrections are published
-              within 24 hours of discovery and are prominently linked from the
-              original article.
+              An editor submits each story through the website. The website owner
+              or one of the Patrons reviews it, and it is fact-checked and scanned
+              for AI-written text before it is published.
             </p>
           </article>
           <article class="about-standards__card">
-            <h3 class="about-standards__sub">Independence</h3>
+            <h3 class="about-standards__sub">AI use</h3>
             <p class="about-standards__body">
-              The Pulse is editorially independent. No external party — including
-              school administration, sponsors, or advertisers — directs our coverage
-              or reviews stories before publication. Editorial decisions are made by
-              the student editorial board.
+              Students may use AI tools to help with writing, such as improving
+              wording. They may not use AI to fully write or develop a story. Our
+              review includes a scan to check whether text was written by AI.
+              Because such tools are not perfectly reliable, a person makes the
+              final decision.
             </p>
           </article>
           <article class="about-standards__card">
-            <h3 class="about-standards__sub">Fairness & Balance</h3>
+            <h3 class="about-standards__sub">Corrections</h3>
             <p class="about-standards__body">
-              We seek comment from all relevant parties before publishing. When
-              someone declines to comment, we note that in the story. We give
-              subjects of criticism a meaningful opportunity to respond.
+              If we make a mistake, we correct it as quickly as we can, and always
+              within one week of being told. Report an error by emailing
+              melvinjonespressclub@gmail.com.
             </p>
           </article>
           <article class="about-standards__card">
-            <h3 class="about-standards__sub">Attribution & Sources</h3>
+            <h3 class="about-standards__sub">Funding and oversight</h3>
             <p class="about-standards__body">
-              Sources are named wherever possible. Anonymous sources are used only
-              when the information is vital, no alternative exists, and the source
-              faces genuine risk. The editor-in-chief must approve any anonymous
-              source.
+              The Pulse is run by students under teacher oversight. Our funding is
+              mostly internal, and most of it comes from our patrons. Any story may
+              be withheld if it is judged inappropriate.
             </p>
           </article>
           <article class="about-standards__card">
-            <h3 class="about-standards__sub">Privacy & Minors</h3>
+            <h3 class="about-standards__sub">Privacy</h3>
             <p class="about-standards__body">
-              We take special care when reporting on minors. Names and identifiable
-              details of students under 18 are published only with parental consent
-              or when the student is a willing participant in a public activity
-              (sports, performances, public speeches).
-            </p>
-          </article>
-          <article class="about-standards__card">
-            <h3 class="about-standards__sub">Conflicts of Interest</h3>
-            <p class="about-standards__body">
-              Staff must recuse themselves from covering stories where they have a
-              personal, family, or financial interest. The editorial board maintains
-              a public register of declared conflicts.
+              We only publish photos of students when their parents have signed the
+              photo consent form. Consent forms are issued on an ongoing basis, to
+              make sure that privacy is observed. To ask us to remove a photo or
+              fix a mistake in a story, email melvinjonespressclub@gmail.com.
             </p>
           </article>
         </div>
@@ -753,7 +766,7 @@ function aboutTemplate(sections) {
             </p>
             <dl class="about-contact__details">
               <dt>Email</dt>
-              <dd><a href="mailto:thepulse@mjla.sc.ke" class="about-contact__link">thepulse@mjla.sc.ke</a></dd>
+              <dd><a href="mailto:melvinjonespressclub@gmail.com" class="about-contact__link">melvinjonespressclub@gmail.com</a></dd>
               <dt>School Address</dt>
               <dd>Melvin Jones Lions Academy, P.O. Box 1234, Nakuru, Kenya</dd>
               <dt>Website</dt>
@@ -1953,6 +1966,19 @@ export function bylineSticker(name, { tag = 'p', cls = '', suffix = '', portrait
  */
 export function renderCredits(mount) {
   if (!mount) return;
+
+  // Hydration: the prerender already painted the Credits page. Don't wipe it;
+  // just kick off the async roster load to refresh in place.
+  if (mount.dataset.prerendered === '1') {
+    delete mount.dataset.prerendered;
+    console.log('[hydrate] credits-view hydrated from prerendered DOM');
+    listCredits().then((people) => {
+      if (!mount.isConnected) return;
+      indexPortraits(people);
+      mount.innerHTML = people.length ? template(people) : emptyState();
+    });
+    return;
+  }
 
   listCredits().then((people) => {
     // Guard against a re-render racing an earlier one.

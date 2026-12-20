@@ -10,7 +10,7 @@ export function createSeedState() {
   return {
     branding: {
       title: 'THE PULSE',
-      subtitle: 'MJLA PRESS CLUB • INDEPENDENT VERIFIED DISPATCHES',
+      subtitle: 'MJLA PRESS CLUB • VERIFIED DISPATCHES',
       edition: 'Nakuru, Kenya'
     },
 

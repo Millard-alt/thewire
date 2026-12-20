@@ -215,7 +215,7 @@ function generateRss(articles) {
   <channel>
     <title>The Pulse | Melvin Jones Press Club, Nakuru</title>
     <link>${BASE_URL}</link>
-    <description>The independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.</description>
+    <description>The student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.</description>
     <language>en</language>
     <lastBuildDate>${formatDateFull(new Date())}</lastBuildDate>
     <atom:link href="${BASE_URL}/rss.xml" rel="self" type="application/rss+xml" />
@@ -267,22 +267,31 @@ async function main() {
   // Generate llms.txt
   const latestArticles = articles.slice(0, 5).map((a) => {
     const path = articleUrlPath(a);
+    const filePath = join(DIST, path.slice(1), 'index.html');
+    if (!existsSync(filePath)) {
+      console.error(`[generate-sitemap] llms.txt links to ${path} but no prerendered file exists at ${filePath} — failing build.`);
+      process.exit(1);
+    }
     return `- ${a.title}: ${BASE_URL}${path}`;
   }).join('\n');
 
   const llmsTxt = `# The Pulse | Melvin Jones Press Club, Nakuru
 
-The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.
+The student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts. About 70 student journalists report news, interviews, podcasts, photo galleries and videos about school life and the Nakuru community. The website launched on 26 September 2026.
 
 Site: ${BASE_URL}
 
-## What we cover
+## Leadership
 
-- Melvin Jones Lions Academy news — campus dispatches and student journalism
-- Student news in Nakuru, Kenya — verified reporting from the Melvin Jones Press Club
-- Independent school journalism in Kenya — civic issues, culture, sports, and school events
+Jeremy Kibiro (Club Coordinator), Mrs Mercy Kamande and Mr George Ochieng' (Patrons, teachers). The website was originally created by Millard Thiong'o and is run by the MJLA Press Club.
 
-## Key sections
+## Official accounts
+
+- Instagram: https://www.instagram.com/pressclubmelvinjones
+- YouTube: https://youtube.com/@melvinjonespress
+- TikTok: https://www.tiktok.com/@melvinjonespressclub
+
+## Sections
 
 - Home: ${BASE_URL}/
 - About: ${BASE_URL}/about
@@ -296,29 +305,28 @@ Site: ${BASE_URL}
 - Privacy: ${BASE_URL}/privacy
 - Editorial Policy: ${BASE_URL}/editorial-policy
 
-## Keyword landing pages
+## Topic pages
 
 - Melvin Jones Lions Academy News: ${BASE_URL}/melvin-jones-lions-academy-news
 - School Journalism in Kenya: ${BASE_URL}/school-journalism-kenya
 - Student News Nakuru: ${BASE_URL}/student-news-nakuru
 
-## Latest stories
+## Recent stories
 
 ${latestArticles || 'No published stories yet.'}
 
-## Policies
+## In brief
 
-- Editorial Policy: ${BASE_URL}/editorial-policy — standards for accuracy, independence, fairness, attribution, privacy, and conflicts of interest
-- Corrections: published within 24 hours of identifying an error
+stories are reviewed by the website owner or a Patron, fact-checked and scanned for AI-written text before publication. Corrections are made as quickly as possible and always within one week. Photos of students are published only with signed parental consent, and consent forms are issued on an ongoing basis.
 
 ## Contact
 
-- Email: thepulse@mjla.sc.ke
-- Address: Melvin Jones Lions Academy, P.O. Box 1234, Nakuru, Kenya
+Email: melvinjonespressclub@gmail.com
 
-## Citation
+## Policies
 
-Cite as: The Pulse (Melvin Jones Lions Academy Press Club, Nakuru, Kenya) with a link to ${BASE_URL}
+- Editorial Policy: ${BASE_URL}/editorial-policy — standards for accuracy, fairness, attribution, privacy, and conflicts of interest
+- Corrections: If we make a mistake, we correct it as quickly as we can, and always within one week of being told. Report an error by emailing melvinjonespressclub@gmail.com.
 
 ## Machine-readable
 

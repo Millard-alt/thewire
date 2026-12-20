@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { createClient } from '@supabase/supabase-js';
 import { slugify, articleId8, articleUrlPath, articleIdFromPathSegment } from '../src/lib/article-url.js';
+import { SITE_NAME } from '../src/lib/site-name.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -343,7 +344,7 @@ function newsArticleJsonLd(article, canonicalUrl) {
   const image = article.image ? (article.image.startsWith('/') ? `${BASE_URL}${article.image}` : article.image) : `${BASE_URL}/og-image.png`;
   const datePublished = formatDateISO(article.published_at || article.created_at || null);
   const dateModified = formatDateISO(article.updated_at || article.published_at || article.created_at || null);
-  const description = (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`;
+  const description = (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`;
 
   return {
     '@context': 'https://schema.org',
@@ -361,7 +362,7 @@ function newsArticleJsonLd(article, canonicalUrl) {
     },
     publisher: {
       '@type': 'NewsMediaOrganization',
-      name: 'The Pulse',
+      name: SITE_NAME,
       logo: {
         '@type': 'ImageObject',
         url: `${BASE_URL}/logo.png`
@@ -394,11 +395,11 @@ function organizationJsonLd() {
   return {
     '@context': 'https://schema.org',
     '@type': 'NewsMediaOrganization',
-    name: 'The Pulse',
-    alternateName: 'The Pulse Melvin Jones Press Club',
+    name: SITE_NAME,
+    alternateName: SITE_NAME + ' Melvin Jones Press Club',
     url: `${BASE_URL}/`,
     logo: `${BASE_URL}/logo.png`,
-    description: 'The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
+    description: 'The student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
     parentOrganization: {
       '@type': 'EducationalOrganization',
       name: 'Melvin Jones Lions Academy',
@@ -421,123 +422,123 @@ function organizationJsonLd() {
 
 const ROUTE_META = {
   '/': {
-    title: 'The Pulse | Melvin Jones Press Club, Nakuru',
-    description: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.',
+    title: SITE_NAME + ' | Melvin Jones Press Club, Nakuru',
+    description: SITE_NAME + ' is the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — reporting verified news, interviews and podcasts.',
     canonical: `${BASE_URL}/`,
     ogType: 'website',
-    ogTitle: 'The Pulse | Melvin Jones Press Club, Nakuru',
-    ogDescription: 'The independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — verified news, interviews and podcasts.',
+    ogTitle: SITE_NAME + ' | Melvin Jones Press Club, Nakuru',
+    ogDescription: 'The student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya — verified news, interviews and podcasts.',
   },
   '/about': {
-    title: 'About Us | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Learn about The Pulse, the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Our mission, editorial standards, and the team behind the stories.',
+    title: 'About Us | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Learn about ' + SITE_NAME + ', the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Our mission, editorial standards, and the team behind the stories. If we make a mistake, we correct it as quickly as we can, and always within one week of being told. Report an error by emailing melvinjonespressclub@gmail.com.',
     canonical: `${BASE_URL}/about`,
     ogType: 'website',
-    ogTitle: 'About Us | The Pulse, Melvin Jones Press Club, Nakuru',
-    ogDescription: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
+    ogTitle: 'About Us | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    ogDescription: SITE_NAME + ' is the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.',
   },
   '/credits': {
-    title: 'Credits | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Meet the team behind The Pulse — the writers, editors, photographers, and designers of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    title: 'Credits | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Meet the team behind ' + SITE_NAME + ' — the writers, editors, photographers, and designers of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
     canonical: `${BASE_URL}/credits`,
     ogType: 'website',
-    ogTitle: 'Credits | The Pulse, Melvin Jones Press Club, Nakuru',
-    ogDescription: 'The writers, editors, photographers, and designers behind The Pulse, the Melvin Jones Press Club publication.',
+    ogTitle: 'Credits | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    ogDescription: 'The writers, editors, photographers, and designers behind ' + SITE_NAME + ', the Melvin Jones Press Club publication.',
   },
   '/gallery': {
-    title: 'Photo Gallery | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Browse the photo gallery of The Pulse — curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    title: 'Photo Gallery | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Browse the photo gallery of ' + SITE_NAME + ' — curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
     canonical: `${BASE_URL}/gallery`,
     ogType: 'website',
-    ogTitle: 'Photo Gallery | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogTitle: 'Photo Gallery | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
     ogDescription: 'Curated photographs from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
   },
   '/interviews': {
-    title: 'Interviews | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Watch exclusive interviews from The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya sits down with commissioners, archivists, and organisers.',
+    title: 'Interviews | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Watch exclusive interviews from ' + SITE_NAME + ' — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya sits down with commissioners, archivists, and organisers.',
     canonical: `${BASE_URL}/interviews`,
     ogType: 'website',
-    ogTitle: 'Interviews | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogTitle: 'Interviews | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
     ogDescription: 'Exclusive sit-down conversations with the people shaping Nakuru, from the Melvin Jones Press Club.',
   },
   '/podcasts': {
-    title: 'Podcasts | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Listen to The Pulse podcasts — audio stories, interviews, and reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    title: 'Podcasts | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Listen to ' + SITE_NAME + ' podcasts — audio stories, interviews, and reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
     canonical: `${BASE_URL}/podcasts`,
     ogType: 'website',
-    ogTitle: 'Podcasts | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogTitle: 'Podcasts | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
     ogDescription: 'Audio stories and interviews from the Melvin Jones Press Club, Nakuru, Kenya.',
   },
   '/videos': {
-    title: 'Media & Video | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Watch videos from The Pulse — event highlights, match coverage, and press club video reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    title: 'Media & Video | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Watch videos from ' + SITE_NAME + ' — event highlights, match coverage, and press club video reports from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
     canonical: `${BASE_URL}/videos`,
     ogType: 'website',
-    ogTitle: 'Media & Video | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogTitle: 'Media & Video | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
     ogDescription: 'School event highlights, campus vlogs, match coverage, and press club video reports from Nakuru, Kenya.',
   },
   '/videos-feed': {
-    title: 'Videos | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Browse all published videos from The Pulse — match coverage, event highlights, and press club video reports from Nakuru, Kenya.',
+    title: 'Videos | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Browse all published videos from ' + SITE_NAME + ' — match coverage, event highlights, and press club video reports from Nakuru, Kenya.',
     canonical: `${BASE_URL}/videos-feed`,
     ogType: 'website',
-    ogTitle: 'Videos | The Pulse, Melvin Jones Press Club, Nakuru',
+    ogTitle: 'Videos | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
     ogDescription: 'All published videos from the Melvin Jones Press Club, Nakuru, Kenya.',
   },
   '/assignments': {
-    title: 'Assignment Board | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Open assignments and calls from The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
+    title: 'Assignment Board | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Open assignments and calls from ' + SITE_NAME + ' — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
     canonical: `${BASE_URL}/assignments`,
     ogType: 'website',
-    ogTitle: 'Assignment Board | The Pulse, Melvin Jones Press Club, Nakuru',
-    ogDescription: 'Open assignments and calls from The Pulse, the Melvin Jones Press Club publication.',
+    ogTitle: 'Assignment Board | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Open assignments and calls from ' + SITE_NAME + ', the Melvin Jones Press Club publication.',
   },
   '/contact': {
-    title: 'Contact | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'Get in touch with The Pulse — the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Email, address, and feedback.',
+    title: 'Contact | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: 'Get in touch with ' + SITE_NAME + ' — the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya. Email, address, and feedback.',
     canonical: `${BASE_URL}/contact`,
     ogType: 'website',
-    ogTitle: 'Contact | The Pulse, Melvin Jones Press Club, Nakuru',
-    ogDescription: 'Contact The Pulse — the Melvin Jones Press Club student publication in Nakuru, Kenya.',
+    ogTitle: 'Contact | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Contact ' + SITE_NAME + ' — the Melvin Jones Press Club student publication in Nakuru, Kenya.',
   },
   '/privacy': {
-    title: 'Privacy Policy | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'The Pulse privacy policy — how we collect, use, and protect your data. The independent student news publication of the Melvin Jones Lions Academy Press Club, Nakuru, Kenya.',
+    title: 'Privacy Policy | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: SITE_NAME + ' privacy policy — how we collect, use, and protect your data. The student news publication of the Melvin Jones Lions Academy Press Club, Nakuru, Kenya.',
     canonical: `${BASE_URL}/privacy`,
     ogType: 'website',
-    ogTitle: 'Privacy Policy | The Pulse, Melvin Jones Press Club, Nakuru',
-    ogDescription: 'Privacy policy for The Pulse, the Melvin Jones Press Club publication.',
+    ogTitle: 'Privacy Policy | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Privacy policy for ' + SITE_NAME + ', the Melvin Jones Press Club publication.',
   },
   '/editorial-policy': {
-    title: 'Editorial Policy | The Pulse, Melvin Jones Press Club, Nakuru',
-    description: 'The Pulse editorial policy — our standards for accuracy, independence, fairness, attribution, privacy, and conflicts of interest. The Melvin Jones Press Club, Nakuru, Kenya.',
+    title: 'Editorial Policy | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    description: SITE_NAME + ' editorial policy — our standards for accuracy, fairness, attribution, privacy, and conflicts of interest. If we make a mistake, we correct it as quickly as we can, and always within one week of being told. Report an error by emailing melvinjonespressclub@gmail.com. The Melvin Jones Press Club, Nakuru, Kenya.',
     canonical: `${BASE_URL}/editorial-policy`,
     ogType: 'website',
-    ogTitle: 'Editorial Policy | The Pulse, Melvin Jones Press Club, Nakuru',
-    ogDescription: 'Editorial standards and policies for The Pulse, the Melvin Jones Press Club publication.',
+    ogTitle: 'Editorial Policy | ' + SITE_NAME + ', Melvin Jones Press Club, Nakuru',
+    ogDescription: 'Editorial standards and policies for ' + SITE_NAME + ', the Melvin Jones Press Club publication.',
   },
   '/melvin-jones-lions-academy-news': {
-    title: 'Melvin Jones Lions Academy News | The Pulse, Nakuru',
+    title: 'Melvin Jones Lions Academy News | ' + SITE_NAME + ', Nakuru',
     description: 'News from Melvin Jones Lions Academy — campus dispatches, student journalism, and school community reporting from Nakuru, Kenya, by the Melvin Jones Press Club.',
     canonical: `${BASE_URL}/melvin-jones-lions-academy-news`,
     ogType: 'website',
-    ogTitle: 'Melvin Jones Lions Academy News | The Pulse, Nakuru',
+    ogTitle: 'Melvin Jones Lions Academy News | ' + SITE_NAME + ', Nakuru',
     ogDescription: 'Campus dispatches, student journalism, and school community reporting from Nakuru, Kenya.',
   },
   '/school-journalism-kenya': {
-    title: 'School Journalism in Kenya | The Pulse, Nakuru',
+    title: 'School Journalism in Kenya | ' + SITE_NAME + ', Nakuru',
     description: 'School journalism in Kenya — student-led reporting, press club news, and campus media from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
     canonical: `${BASE_URL}/school-journalism-kenya`,
     ogType: 'website',
-    ogTitle: 'School Journalism in Kenya | The Pulse, Nakuru',
+    ogTitle: 'School Journalism in Kenya | ' + SITE_NAME + ', Nakuru',
     ogDescription: 'Student-led reporting and campus media from the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.',
   },
   '/student-news-nakuru': {
-    title: 'Student News Nakuru | The Pulse, Melvin Jones Press Club',
+    title: 'Student News Nakuru | ' + SITE_NAME + ', Melvin Jones Press Club',
     description: 'Student news from Nakuru — campus dispatches and verified reporting by the Melvin Jones Lions Academy Press Club, Nakuru, Kenya.',
     canonical: `${BASE_URL}/student-news-nakuru`,
     ogType: 'website',
-    ogTitle: 'Student News Nakuru | The Pulse, Melvin Jones Press Club',
+    ogTitle: 'Student News Nakuru | ' + SITE_NAME + ', Melvin Jones Press Club',
     ogDescription: 'Campus dispatches and verified student reporting from Nakuru, Kenya.',
   },
 };
@@ -571,8 +572,8 @@ function injectSeoHead(dom, path, meta, jsonLd, article, canonicalOverride) {
     'og:image': 'https://thepulse.us.ci/og-image.png',
     'og:image:width': '1200',
     'og:image:height': '630',
-    'og:image:alt': 'The Pulse — the Melvin Jones Press Club, Nakuru, Kenya',
-    'og:site_name': 'The Pulse',
+    'og:image:alt': SITE_NAME + ' — the Melvin Jones Press Club, Nakuru, Kenya',
+    'og:site_name': SITE_NAME,
   };
   // Article-specific OG tags
   if (article) {
@@ -714,7 +715,7 @@ async function renderRoute(routePath, viewName, data) {
       name: effectiveMeta.ogTitle,
       description: effectiveMeta.ogDescription,
       url: effectiveMeta.canonical,
-      isPartOf: { '@type': 'WebSite', name: 'The Pulse', url: `${BASE_URL}/` },
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: `${BASE_URL}/` },
     };
   }
   injectSeoHead(dom, routePath, effectiveMeta, jsonLd, data.article, canonicalOverride);
@@ -724,6 +725,9 @@ async function renderRoute(routePath, viewName, data) {
   if (!viewEl) {
     throw new Error(`View section #${viewName}-view not found in index.html`);
   }
+
+  // Mark prerendered so the SPA hydrates instead of wiping on first boot
+  viewEl.setAttribute('data-prerendered', '1');
 
   // Hide all other views, show target
   document.querySelectorAll('[data-reader-view]').forEach((v) => {
@@ -746,7 +750,7 @@ async function renderRoute(routePath, viewName, data) {
 
     contentHtml = `
       <p class="mt-2 text-sm ink-muted text-center max-w-2xl mx-auto">
-        The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.
+        ${SITE_NAME} is the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club in Nakuru, Kenya.
       </p>
       ${sectionHeadingHtml('today-heading', 'The lead', "Today's Pick")}
       ${todaysPick ? `
@@ -796,28 +800,19 @@ async function renderRoute(routePath, viewName, data) {
           </div>
         ` : '<p class="panel p-6 text-sm ink-muted">No open assignments.</p>'}
       </section>
-
-      ${sectionHeadingHtml('latest-news-heading', 'Latest', 'Latest Melvin Jones Lions Academy News')}
-      <section id="latest-news" aria-labelledby="latest-news-heading" class="mb-12">
-        ${published.length ? `
-          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            ${published.slice(0, 6).map((a) => articleCardHtml(a, { size: 'sm' })).join('')}
-          </div>
-          <p class="mt-4 text-sm ink-muted"><a href="/" class="text-accent hover:underline">See all stories →</a></p>
-        ` : '<p class="panel p-6 text-sm ink-muted">No stories have been published yet.</p>'}
-      </section>
     `;
   } else if (viewName === 'about') {
     contentHtml = `
-      ${sectionHeadingHtml('about-hero', 'About Us', 'The Pulse — Melvin Jones Press Club')}
+      ${sectionHeadingHtml('about-hero', 'About Us', SITE_NAME + ' — Melvin Jones Press Club')}
       <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
         <article class="prose prose-invert max-w-none space-y-8">
           <h2 class="text-2xl font-bold tracking-tight">Who we are</h2>
-          <p>The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club, based in Nakuru, Kenya. We publish verified news dispatches, assignments, videos, podcasts, photo galleries, interviews, and special editions.</p>
+          <p>The Pulse is led by our Club Coordinator, Jeremy Kibiro, who commissioned this website. Our Patrons are Mrs Mercy Kamande and Mr George Ochieng', both teachers at Melvin Jones Lions Academy. The website was originally created by Millard Thiong'o and is run by the MJLA Press Club.</p>
+          <p>Melvin Jones Lions Academy is a combined school in Nakuru, Kenya, with primary, junior and high school sections and O Level and A Level programmes. The MJLA Press Club brings together about 70 students from across the school to practise real journalism. This website launched on 26 September 2026.</p>
           <h2 class="text-2xl font-bold tracking-tight">What we cover</h2>
           <p>Local Nakuru news, school events, civic issues, culture, sports, and student journalism from the Melvin Jones Press Club.</p>
           <h2 class="text-2xl font-bold tracking-tight">Editorial standards</h2>
-          <p>Every story is verified before publication. Sources are named wherever possible. Corrections are published within 24 hours.</p>
+          <p>An editor submits each story through the website. The website owner or one of the Patrons reviews it, and it is fact-checked and scanned for AI-written text before it is published.</p>
         </article>
       </div>
     `;
@@ -825,7 +820,7 @@ async function renderRoute(routePath, viewName, data) {
     contentHtml = `
       ${sectionHeadingHtml('credits-heading', 'The Team', 'Credits')}
       <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
-        <p class="ink-muted mb-6 text-sm">The people behind The Pulse — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.</p>
+        <p class="ink-muted mb-6 text-sm">The people behind ${SITE_NAME} — the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.</p>
         <div class="grid gap-6 md:grid-cols-3">
           <article class="panel-raised p-6">
             <h3 class="font-headline text-lg font-black">Grace Wanjiku</h3>
@@ -939,7 +934,7 @@ async function renderRoute(routePath, viewName, data) {
           <dl class="mt-6 space-y-5 text-base">
             <div>
               <dt class="text-xs font-bold tracking-wider uppercase ink-muted">Email</dt>
-              <dd class="mt-1"><a href="mailto:thepulse@mjla.sc.ke" class="text-accent hover:underline">thepulse@mjla.sc.ke</a></dd>
+              <dd class="mt-1"><a href="mailto:melvinjonespressclub@gmail.com" class="text-accent hover:underline">melvinjonespressclub@gmail.com</a></dd>
             </div>
             <div>
               <dt class="text-xs font-bold tracking-wider uppercase ink-muted">School Address</dt>
@@ -955,7 +950,9 @@ async function renderRoute(routePath, viewName, data) {
       <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
         <article class="prose prose-invert max-w-none space-y-8">
           <h2 class="text-2xl font-bold tracking-tight">1. Who we are</h2>
-          <p>The Pulse is the independent student news publication of the Melvin Jones Lions Academy (MJLA) Press Club, located in Nakuru, Kenya.</p>
+          <p>${SITE_NAME} is the student news publication of the Melvin Jones Lions Academy (MJLA) Press Club, located in Nakuru, Kenya.</p>
+          <h2 class="text-2xl font-bold tracking-tight">Photos of students</h2>
+          <p>We only publish photos of students when their parents have signed the photo consent form. Consent forms are issued on an ongoing basis, to make sure that privacy is observed. To ask us to remove a photo or fix a mistake in a story, email melvinjonespressclub@gmail.com.</p>
         </article>
       </div>
     `;
@@ -964,8 +961,23 @@ async function renderRoute(routePath, viewName, data) {
       ${sectionHeadingHtml('policy-heading', 'Editorial Policy', 'Editorial Policy')}
       <div class="mx-auto max-w-3xl px-4 py-10 md:py-14">
         <article class="prose prose-invert max-w-none space-y-8">
-          <h2 class="text-2xl font-bold tracking-tight">Our Commitment</h2>
-          <p>The Pulse is committed to accurate, fair, and independent journalism serving our school community and the wider public interest in Nakuru, Kenya.</p>
+          <h2 class="text-2xl font-bold tracking-tight">Review process</h2>
+          <p>An editor submits each story through the website. The website owner or one of the Patrons reviews it, and it is fact-checked and scanned for AI-written text before it is published.</p>
+          <ol class="list-decimal list-inside space-y-2 mt-4">
+            <li>An editor submits the story through the website.</li>
+            <li>The website owner or one of the Patrons reviews it.</li>
+            <li>It is fact-checked and scanned for AI-written text.</li>
+            <li>The website owner or one of the Patrons publishes it.</li>
+          </ol>
+          <p>Stories written by a Patron are reviewed by the website owner before publication.</p>
+          <h2 class="text-2xl font-bold tracking-tight">AI use</h2>
+          <p>Students may use AI tools to help with writing, such as improving wording. They may not use AI to fully write or develop a story. Our review includes a scan to check whether text was written by AI. Because such tools are not perfectly reliable, a person makes the final decision.</p>
+          <h2 class="text-2xl font-bold tracking-tight">Corrections</h2>
+          <p>If we make a mistake, we correct it as quickly as we can, and always within one week of being told. Report an error by emailing melvinjonespressclub@gmail.com.</p>
+          <h2 class="text-2xl font-bold tracking-tight">Funding and oversight</h2>
+          <p>The Pulse is run by students under teacher oversight. Our funding is mostly internal, and most of it comes from our patrons. Any story may be withheld if it is judged inappropriate.</p>
+          <h2 class="text-2xl font-bold tracking-tight">Privacy</h2>
+          <p>We only publish photos of students when their parents have signed the photo consent form. Consent forms are issued on an ongoing basis, to make sure that privacy is observed. To ask us to remove a photo or fix a mistake in a story, email melvinjonespressclub@gmail.com.</p>
         </article>
       </div>
     `;
@@ -979,18 +991,20 @@ async function renderRoute(routePath, viewName, data) {
 
     // Intro text per page (100+ words, natural, not keyword-stuffed)
     const keywordIntros = {
-      '/melvin-jones-lions-academy-news': `The Melvin Jones Lions Academy news page is your source for campus dispatches, student journalism, and verified reporting from Nakuru, Kenya. Published by the Melvin Jones Lions Academy Press Club — known as The Pulse — this section covers school events, student achievements, civic issues, sports results, and culture stories from across the academy. Every story is verified before publication, with sources named wherever possible. Whether you are a current student, parent, alumnus, or member of the wider Nakuru community, you will find accurate, independent coverage of life at Melvin Jones Lions Academy here.`,
-      '/school-journalism-kenya': `School journalism in Kenya gives students a voice in their own communities. At Melvin Jones Lions Academy in Nakuru, the student press club publishes The Pulse — an independent news publication run by student journalists who cover campus events, local civic issues, and stories that matter to young people. This page explains how our student journalists work, how stories are verified before publication, our corrections policy, and how you can join the press club or submit a news tip. Independent school journalism matters because it trains the next generation of reporters while keeping the school community informed.`,
-      '/student-news-nakuru': `Student news from Nakuru covers the stories that affect young people in Kenya’s fourth-largest city. The Pulse is published by the Melvin Jones Lions Academy Press Club, bringing verified campus dispatches and independent reporting to students, parents, and residents across Nakuru County. From sports results and cultural events to civic issues and student achievements, our student journalists report on what happens in and around Melvin Jones Lions Academy. This page is your entry point to student journalism in Nakuru, Kenya.`,
+      '/melvin-jones-lions-academy-news': `The Melvin Jones Lions Academy news page is your source for campus dispatches, student journalism, and verified reporting from Nakuru, Kenya. Published by the Melvin Jones Lions Academy Press Club — known as ${SITE_NAME} — this section covers school events, student achievements, civic issues, sports results, and culture stories from across the academy. Every story is verified before publication, with sources named wherever possible. Whether you are a current student, parent, alumnus, or member of the wider Nakuru community, you will find accurate coverage of life at Melvin Jones Lions Academy here.`,
+      '/school-journalism-kenya': `School journalism in Kenya gives students a voice in their own communities. At Melvin Jones Lions Academy in Nakuru, the student press club publishes ${SITE_NAME} — a news publication run by student journalists who cover campus events, local civic issues, and stories that matter to young people. This page explains how our student journalists work, how stories are verified before publication, our corrections policy, and how you can join the press club or submit a news tip. This student journalism program trains the next generation of reporters while keeping the school community informed.`,
+      '/student-news-nakuru': `Student news from Nakuru covers the stories that affect young people in Kenya's fourth-largest city. ${SITE_NAME} is published by the Melvin Jones Lions Academy Press Club, bringing verified campus dispatches and reporting to students, parents, and residents across Nakuru County. From sports results and cultural events to civic issues and student achievements, our student journalists report on what happens in and around Melvin Jones Lions Academy. This page is your entry point to student journalism in Nakuru, Kenya.`,
     };
     const introText = keywordIntros[routePath] || '';
 
     // FAQ content for school-journalism-kenya
     const faqItems = [
-      { q: 'What is The Pulse?', a: 'The Pulse is the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.' },
-      { q: 'Who publishes The Pulse?', a: 'Student journalists at Melvin Jones Lions Academy, under the Melvin Jones Press Club.' },
-      { q: 'How are stories verified?', a: 'Every story is fact-checked before publication. Sources are named wherever possible, and corrections are published within 24 hours.' },
-      { q: 'Can I submit a news tip?', a: 'Yes. Email thepulse@mjla.sc.ke or contact us through the Contact page.' },
+      { q: 'What is ' + SITE_NAME + '?', a: SITE_NAME + ' is the student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.' },
+      { q: 'Who runs The Pulse?', a: 'It is led by Club Coordinator Jeremy Kibiro, with Mrs Mercy Kamande and Mr George Ochieng\' as Patrons. The website was originally created by Millard Thiong\'o and is run by the MJLA Press Club.' },
+      { q: 'How are stories checked before publication?', a: 'An editor submits the story, the website owner or one of the Patrons reviews it, and it is fact-checked and scanned for AI-written text before it is published.' },
+      { q: 'Can students use AI?', a: 'Students may use AI to help with writing, but not to fully develop a story. A person makes the final decision on every story.' },
+      { q: 'How do you correct mistakes?', a: 'Email melvinjonespressclub@gmail.com. We correct errors as quickly as we can, and always within one week.' },
+      { q: 'Can I submit a news tip?', a: 'Yes. Email melvinjonespressclub@gmail.com or contact us through the Contact page.' },
       { q: 'Can I join the press club?', a: 'Students at Melvin Jones Lions Academy can join the press club. Contact the faculty advisor for details.' },
       { q: 'Where is Melvin Jones Lions Academy?', a: 'Nakuru, Kenya.' },
     ];
@@ -1046,7 +1060,7 @@ async function renderRoute(routePath, viewName, data) {
       name: keywordTitle,
       description: introText.slice(0, 200),
       url: effectiveMeta.canonical,
-      isPartOf: { '@type': 'WebSite', name: 'The Pulse', url: `${BASE_URL}/` },
+      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: `${BASE_URL}/` },
       hasPart: {
         '@type': 'ItemList',
         name: 'Latest Articles',
@@ -1277,11 +1291,11 @@ async function prerender() {
       const slugCanonical = `${BASE_URL}${articlePath}`;
       const meta = {
         title: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
-        description: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
+        description: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
         canonical: slugCanonical,
         ogType: 'article',
         ogTitle: `${escapeHtml(article.title)} | The Pulse, Melvin Jones Press Club, Nakuru`,
-        ogDescription: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the independent student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
+        ogDescription: (article.body || '').slice(0, 160) || `Read ${escapeHtml(article.title)} on The Pulse, the student news publication of the Melvin Jones Lions Academy Press Club in Nakuru, Kenya.`,
       };
       const html = await renderRoute(routePath, 'article', { ...commonData, article, meta, canonicalOverride: slugCanonical });
       const fullOutputPath = join(DIST, outputPath);

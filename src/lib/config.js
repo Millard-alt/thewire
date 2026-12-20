@@ -91,7 +91,7 @@ export const config = {
   siteName: env('VITE_SITE_NAME', 'The Pulse'),
   siteTagline: env(
     'VITE_SITE_TAGLINE',
-    'MJLA Press Club • Independent Verified Dispatches'
+    'MJLA Press Club • Verified Dispatches'
   ),
   publicationLocation: env('VITE_PUBLICATION_LOCATION', 'Nakuru, Kenya'),
 
